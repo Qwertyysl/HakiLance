@@ -106,7 +106,11 @@ if have curl || have wget; then row OK "muat turun" "$(have curl && echo curl ||
 else row WARN "muat turun" "tiada curl/wget: Python akan digunakan"; fi
 
 # Files saved with Windows line ends (CRLF) break every script with "$'\r': command not found".
-crlf=$(grep -l $'\r' "$ROOT"/tools/*/*.sh "$ROOT"/tools/*/*.py 2>/dev/null | head -n 3 | tr '\n' ' ')
+# Counted byte by byte with tr: Git Bash's grep matches a lone CR pattern on every line.
+crlf=""
+for f in "$ROOT"/tools/*/*.sh "$ROOT"/tools/*/*.py; do
+	[ "$(tr -cd '\r' < "$f" | wc -c | tr -d ' ')" = 0 ] || crlf="$crlf ${f#"$ROOT"/}"
+done
 if [ -n "$crlf" ]; then
 	row MISSING "hujung baris" "CRLF dalam: $crlf. Muat turun/clone repo semula (docs/SETUP.md, 'Masalah')"
 else

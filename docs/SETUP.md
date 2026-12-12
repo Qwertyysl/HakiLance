@@ -18,12 +18,13 @@ Tiada pakej Python tambahan (`pip`) diperlukan: semua alat guna Python standard 
 
 ## Windows
 
-1. **Dapatkan repo.** Di GitHub: *Code → Download ZIP*. Extract ke folder pendek tanpa ruang, contoh
-   `C:\hakios-lancelot` (bukan dalam OneDrive). Kemudian, jika mahu kemas kini mudah, `git clone` boleh
+1. **Dapatkan repo.** Di https://github.com/Qwertyysl/HakiLance: *Code → Download ZIP*. Folder dalam ZIP bernama
+   `HakiLance-main`: tukar namanya. Extract ke folder pendek tanpa ruang, contoh
+   `C:\HakiLance` (bukan dalam OneDrive). Kemudian, jika mahu kemas kini mudah, `git clone` boleh
    menggantikannya selepas Git dipasang.
 2. **PowerShell** (klik kanan Start → *Terminal* atau *Windows PowerShell*):
    ```powershell
-   cd C:\hakios-lancelot
+   cd C:\HakiLance
    powershell -ExecutionPolicy Bypass -File tools\setup\setup.ps1
    ```
    Ia memasang Git for Windows dan Python dengan **winget** (selepas kau jawab `Y`), memuat turun platform-tools

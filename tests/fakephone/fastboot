@@ -6,7 +6,7 @@ set -euo pipefail
 cmd=${1:-}
 shift || true
 case $cmd in
-devices) [ "${FAKE_STATE:-device}" = fastboot ] && printf 'FAKE123\tfastboot\n' || true ;;
+devices) if [ "${FAKE_STATE:-device}" = fastboot ]; then printf 'FAKE123\tfastboot\n'; fi ;;
 getvar)
 	case $1 in
 	product) echo "product: ${FAKE_DEVICE:-lancelot}" >&2 ;;

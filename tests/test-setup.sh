@@ -64,6 +64,13 @@ mkjson 0000000000000000000000000000000000000000000000000000000000000000
 "$S" --yes --magisk > "$T/bad.log" 2>&1 || true
 check "Magisk with a wrong SHA-256 is deleted" bash -c "grep -q 'tidak sepadan' '$T/bad.log' && ! ls '$T/deps/downloads/'Magisk-*.apk 2>/dev/null"
 
+cp "$ROOT/tools/diag/redact.py" "$T/keep.py"
+printf 'x = 1\r\n' >> "$ROOT/tools/diag/redact.py"
+"$S" --check > "$T/crlf.log" 2>&1 || true
+cp "$T/keep.py" "$ROOT/tools/diag/redact.py"
+check "a file with CRLF is found" grep -q 'CRLF dalam:.*redact.py' "$T/crlf.log"
+check "... and only that one" bash -c "! grep -q 'CRLF dalam:.*backup.sh' '$T/crlf.log'"
+
 # the tools find adb/fastboot in deps/ on their own
 check "common.sh finds deps/ adb" bash -c ". '$ROOT/tools/lib/common.sh'; hk_find_adb; [ \"\$ADB\" = '$T/deps/platform-tools/adb' ]"
 

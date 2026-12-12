@@ -40,10 +40,10 @@ ini sudah menghalang `backup/` daripada di-commit, dan CI (`tools/validate.py`) 
 Semua yang perlu dipasang atau dimuat turun (Git Bash, Python, adb/fastboot, pemacu USB, Magisk) diuruskan oleh
 skrip persediaan: ikut **[SETUP.md](SETUP.md)**. Ringkasnya, di Windows:
 
-1. Muat turun repo ini (GitHub: *Code → Download ZIP*), extract ke `C:\hakios-lancelot`.
+1. Muat turun repo ini (https://github.com/Qwertyysl/HakiLance: *Code → Download ZIP*), extract ke `C:\HakiLance`.
 2. PowerShell:
    ```powershell
-   cd C:\hakios-lancelot
+   cd C:\HakiLance
    powershell -ExecutionPolicy Bypass -File tools\setup\setup.ps1
    ```
 3. Git Bash (dalam folder repo):
