@@ -77,4 +77,24 @@ mkrec "nothing special here"
 check "phone-check: MIUI recognised" grep -q '^INFO  ROM .*MIUI V125' "$T/pc2.log"
 check "phone-check: KernelSU recognised" grep -q '^PASS  root .*KernelSU' "$T/pc2.log"
 check "phone-check: stock recovery warned" grep -q '^WARN  recovery .*stok' "$T/pc2.log"
+
+# ---- after-run: one run after another ----
+export HAKIOS_POLL_SECS=1
+cp "$TESTS/logs/panic.log" "$FAKE_PHONE/pstore/console-ramoops-0"
+"$ROOT/tools/diag/after-run.sh" --note "larian 1" > "$T/ar1.log" 2>&1
+check "after-run: run collected" bash -c "ls -d '$T'/diag/run-*/ANALYSIS.json >/dev/null"
+check "after-run: history started" test "$(grep -c . "$T/diag/RUNS.tsv")" = 2
+sleep 1 # another second, another folder
+cp "$TESTS/logs/hang-after-launchd.log" "$FAKE_PHONE/pstore/console-ramoops-0"
+"$ROOT/tools/diag/after-run.sh" --note "larian 2: cpus=1" > "$T/ar2.log" 2>&1
+check "after-run: second run compared with the first" grep -q 'LEBIH JAUH' "$T/ar2.log"
+check "after-run: the panic is gone, the hang is new" bash -c "grep -q 'Hilang.*panic' '$T/ar2.log' && grep -q 'Baru:.*watchdog_hang' '$T/ar2.log'"
+check "after-run: COMPARE.md in the archive" bash -c "tar tzf \$(ls '$T'/diag/run-*.tar.gz | tail -n 1) | grep -q COMPARE.md"
+"$ROOT/tools/diag/after-run.sh" --history > "$T/hist.log"
+check "after-run --history: both runs" bash -c "grep -q 'larian 1' '$T/hist.log' && grep -q 'larian 2' '$T/hist.log'"
+set +e
+FAKE_STATE=none "$ROOT/tools/diag/after-run.sh" --wait 0 > "$T/ar3.log" 2>&1
+code=$?
+set -e
+check "after-run: no phone within the wait: says what to do" bash -c "[ $code -eq 1 ] && grep -q 'black-screen' '$T/ar3.log'"
 echo "$pass checks passed"

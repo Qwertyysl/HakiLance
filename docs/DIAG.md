@@ -1,20 +1,42 @@
 # Diagnosis: memahami apa yang berlaku
 
-Tiga alat, semuanya **baca sahaja**:
+Alat diagnosis, semuanya **baca sahaja**:
 
 | Alat | Bila | Hasil |
 | --- | --- | --- |
 | `tools/diag/preflight.sh` | Sebelum mula, dan sebelum setiap sesi kerja | PASS/WARN/FAIL untuk komputer, phone, backup; `diag/preflight-*.txt` |
+| `tools/diag/after-run.sh --note "..."` | Setiap larian HakiOS: tunggu, kumpul, analisis, banding | `diag/run-<masa>/`, `diag/RUNS.tsv` |
 | `tools/diag/collect.sh --note "..."` | **Terus** selepas setiap larian HakiOS (sebelum reboot lain), atau bila ada masalah | `diag/<masa>/` + `diag/<masa>.tar.gz` |
 | `tools/diag/analyze.py <folder-atau-log>` | Bila-bila, tanpa phone | Peringkat boot yang dicapai, masalah yang dikenali, panic, 30 baris terakhir |
 
-## Kitaran kerja
+## Selepas setiap larian (kitaran kerja)
 
-1. Jalankan satu larian HakiOS (alat port, kemudian).
-2. Phone kembali ke Android (watchdog). **Jangan reboot lagi**: log XNU berada dalam pstore (RAM) sehingga reboot seterusnya.
-3. `tools/diag/collect.sh --note "cpus=1, skrin hitam selepas logo"` (tulis apa yang kau jalankan dan nampak).
-4. Baca `diag/<masa>/ANALYSIS.md`, atau hantar `diag/<masa>.tar.gz` kepada orang yang membantu (secara peribadi).
-5. Betulkan, ulang. Jika phone tidak kembali: `tools/doctor/doctor.sh` ([DOCTOR.md](DOCTOR.md)).
+Satu arahan, dimulakan **sebaik larian HakiOS bermula** (ia menunggu):
+
+```sh
+tools/diag/after-run.sh --note "apa yang kau ubah, dan apa yang kau nampak di skrin"
+```
+
+1. Ia menunggu phone kembali ke Android (lalai 10 minit; `--wait 20` untuk lebih lama). **Jangan tahan Power**:
+   reset keras boleh memadam log dalam RAM.
+2. Sebaik Android siap boot, ia menjalankan `collect.sh` (pstore, dmesg, device tree...) sebelum apa-apa reboot lain.
+3. `ANALYSIS.md`: peringkat terakhir yang dicapai, masalah yang dikenali dengan **maksud** dan **apa yang perlu
+   dicuba**, panic, 30 baris terakhir.
+4. `COMPARE.md`: berbanding larian sebelumnya: **LEBIH JAUH** (perubahan membantu), **SAMA**, atau **KURANG JAUH**
+   (kembalikan perubahan), dan penemuan baru / hilang / masih ada.
+5. Satu baris ditambah dalam `diag/RUNS.tsv`. `tools/diag/after-run.sh --history` menunjukkan semua larian.
+
+Kemudian: baiki satu perkara (ikut "Cuba:" penemuan teratas), larian seterusnya, ulang. Untuk bantuan, hantar
+`diag/run-<masa>.tar.gz` **secara peribadi** bersama apa yang kau ubah: folder itu cukup untuk memahami larian itu.
+
+Jika phone tidak kembali dalam masa menunggu: `tools/doctor/doctor.sh --symptom black-screen`, kemudian
+`tools/doctor/doctor.sh` ([DOCTOR.md](DOCTOR.md)). Log masih boleh diambil selepas itu dengan `after-run.sh`, selagi
+tiada reboot lain berlaku.
+
+**Batasan:** log larian XNU hanya kembali jika (a) kernel Android menyimpan pstore/ramoops
+(`tools/diag/phone-check.sh` memeriksanya) dan (b) loader/XNU menulis konsolnya ke kawasan ramoops itu (cara port
+MediaTek HakiOS melakukannya; disahkan bila kod port diimport, fasa 2). Semasa iOS sedang berjalan, tiada saluran log
+ke komputer: log dibaca selepas phone kembali ke Android.
 
 ## Apa yang dikumpul
 

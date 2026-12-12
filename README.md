@@ -18,7 +18,8 @@ MediaTek projek [HakiOS](https://github.com/oosexgang/hakios-xnu-kernel) (branch
 1. [docs/BACKUP.md](docs/BACKUP.md): langkah demi langkah, dari unlock bootloader hingga backup disahkan di dua tempat.
 2. `tools/diag/preflight.sh`: mesti tiada FAIL.
 3. Bila ada masalah: `tools/doctor/doctor.sh` ([docs/DOCTOR.md](docs/DOCTOR.md)).
-4. Selepas setiap larian: `tools/diag/collect.sh --note "..."` ([docs/DIAG.md](docs/DIAG.md)).
+4. Setiap larian: `tools/diag/after-run.sh --note "..."` menunggu phone kembali, mengumpul log, menganalisis dan
+   membandingkan dengan larian sebelumnya ([docs/DIAG.md](docs/DIAG.md)).
 
 ## Alat
 
@@ -31,6 +32,7 @@ MediaTek projek [HakiOS](https://github.com/oosexgang/hakios-xnu-kernel) (branch
 | `tools/doctor/doctor.sh` | Hanya selepas `YA` | Kenal pasti keadaan phone (Android/recovery/FASTBOOT/download/tiada), banding dengan backup, tawar rawatan |
 | `tools/diag/phone-check.sh` | Tidak | ROM/firmware/root/recovery/pstore phone sekarang, dan apa maksudnya |
 | `tools/diag/preflight.sh` | Tidak | Kesediaan komputer, phone dan backup |
+| `tools/diag/after-run.sh` | Tidak | Selepas setiap larian: tunggu, kumpul, analisis, banding dengan larian lepas, sejarah |
 | `tools/diag/collect.sh` | Tidak | Log larian XNU (pstore), dmesg, device tree dan lain-lain, tanpa siri/IMEI/MAC |
 | `tools/diag/analyze.py` | - | Peringkat boot, masalah dikenali (`rules.json`), panic |
 

@@ -7,6 +7,7 @@ ro.product.model) echo "Redmi 9" ;;
 ro.serialno) echo "${FAKE_SERIAL:-ABCDEF1234}" ;;
 gsm.version.baseband) [ -n "${FAKE_NO_BASEBAND:-}" ] || echo "MOLY.LR12A.R3.MP.V98.P31" ;;
 ro.boot.flash.locked) echo 0 ;;
+sys.boot_completed) echo 1 ;;
 ro.miui.ui.version.name) [ "${FAKE_ROM:-miui}" = miui ] && echo V125 || echo "" ;;
 ro.build.version.incremental) [ "${FAKE_ROM:-miui}" = miui ] && echo V12.5.4.0.RJCMIXM || echo eng.user.20260101 ;;
 ro.lineage.build.version) [ "${FAKE_ROM:-miui}" = lineage ] && echo 20.0 || echo "" ;;

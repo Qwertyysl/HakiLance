@@ -73,7 +73,7 @@ EOF
 Semasa larian XNU, skrin boleh hitam sehingga paparan dihidupkan; watchdog membawa phone balik ke Android
 selepas masa larian (XNU_SECS) + beberapa minit.
 1. Tunggu 5 minit. JANGAN cabut kuasa / tahan Power: reset keras memadam log dalam RAM (pstore).
-2. Jika phone kembali ke Android: SEGERA  tools/diag/collect.sh --note "skrin hitam"  (sebelum reboot lagi).
+2. Jika phone kembali ke Android: SEGERA  tools/diag/after-run.sh --note "skrin hitam"  (sebelum reboot lagi).
 3. Jika selepas 5 minit masih hitam: tahan Power ~15 s (reset paksa). Log mungkin hilang. Kemudian
    tools/doctor/doctor.sh. Jika Android tidak naik: ikut "bootloop".
 4. Analisis: tools/diag/analyze.py diag/<folder>  ("Peringkat terakhir" = di mana ia berhenti).
@@ -101,7 +101,7 @@ EOF
 		;;
 	xnu-stuck)
 		cat <<'EOF'
-1. tools/diag/collect.sh --note "<apa kau nampak>", kemudian baca diag/<folder>/ANALYSIS.md.
+1. tools/diag/after-run.sh --note "<apa kau nampak>", kemudian baca diag/run-<masa>/ANALYSIS.md dan COMPARE.md.
 2. "Peringkat terakhir" + penemuan teratas = tempat untuk bermula. Cara asingkan:
    - ulang dengan cpus=1 dan gpu=0 metal=0 (semua ciri off); jika lepas, hidupkan satu demi satu
    - berhenti selepas board/XNU mula: peta memori loader (RAM 3 GB vs 4 GB)
@@ -327,7 +327,7 @@ print("[info]    log larian XNU sebelum ini ada dalam pstore. Ringkasan:")
 print("           peringkat terakhir:", r.get("last_stage") or "-", "| tidak sampai:", r.get("next_stage") or "-")
 for f in r["findings"][:3]:
     print("           [%s] %s: %s" % (f["severity"].upper(), f["id"], f["meaning"]))
-print("[info]    simpan sebelum reboot:  tools/diag/collect.sh --note \"...\"")
+print("[info]    simpan sebelum reboot:  tools/diag/after-run.sh --note \"...\"")
 ' 2>/dev/null || note "log pstore tidak dapat dianalisis: tools/diag/collect.sh"
 		fi
 	else
