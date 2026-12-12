@@ -182,10 +182,13 @@ fi
 	echo "# lancelot backup, $(date -u +%Y-%m-%dT%H:%M:%SZ), tools/backup/backup.sh"
 	for p in ro.product.device ro.product.model ro.build.fingerprint ro.build.version.incremental \
 		ro.build.version.release ro.build.version.security_patch ro.miui.ui.version.name ro.boot.verifiedbootstate \
-		ro.boot.flash.locked ro.boot.slot_suffix ro.product.cpu.abi; do
+		ro.boot.flash.locked ro.boot.slot_suffix ro.product.cpu.abi ro.vendor.build.fingerprint \
+		ro.vendor.build.version.incremental ro.lineage.build.version ro.build.display.id gsm.version.baseband \
+		ro.boot.dynamic_partitions; do
 		echo "$p=$(hk_prop "$p")"
 	done
 	echo "root=$HK_ROOT_MODE"
+	echo "kernel=$(hk_sh 'cat /proc/version' | head -n 1)"
 	# which phone this is, without writing anything that identifies it down: restore.sh compares these
 	echo "emmc_cid_sha256=$(hk_cid_sha256)"
 	echo "serial_sha256=$(hk_serial_sha256)"

@@ -71,6 +71,22 @@ menunjukkan satu baris `... device`. Kosong? Pemacu USB: [SETUP.md](SETUP.md), "
 
 ---
 
+## Langkah 3b: Apa yang ada dalam phone sekarang
+
+```sh
+tools/diag/phone-check.sh
+```
+Ia memberitahu ROM (MIUI atau custom), firmware MIUI di bawahnya, root (Magisk/KernelSU/APatch), recovery, dan
+pstore, kemudian apa yang boleh dilangkau di bawah. **Phone yang sudah custom ROM tidak perlu kembali ke MIUI**
+untuk backup: lihat [PHONE.md](PHONE.md).
+
+- `bootloader` PASS: langkau langkah 4.
+- `root` PASS: langkau langkah 5, **kecuali** 5.1 (muat turun ROM fastboot MIUI yang sama versi dengan *firmware
+  MIUI* yang dilaporkan: itu jalan pulang terakhir).
+- `root` FAIL dengan root manager ada: benarkan Shell dalam aplikasinya, ulang.
+
+---
+
 ## Langkah 4: Unlock bootloader (Mi Unlock)
 
 1. Phone: *Settings → About phone*, ketik *MIUI version* 7 kali (Developer options hidup).

@@ -44,4 +44,37 @@ check "preflight sees the model" grep -q '^PASS  model' "$T/pre.log"
 check "preflight wrote its report" bash -c "ls '$T'/diag/preflight-*.txt >/dev/null"
 FAKE_DEVICE=merlinx "$ROOT/tools/diag/preflight.sh" --backup "$T/no-backup" > "$T/pre2.log" 2>&1 || true
 check "preflight flags another model" grep -q '^FAIL  model' "$T/pre2.log"
+
+# ---- phone-check: what is on the phone ----
+dev="$FAKE_PHONE/dev/block"
+mkdir -p "$dev/by-name" "$FAKE_PHONE/adb"
+mkrec() { # marker text -> a boot image whose gzip ramdisk holds it
+	python3 - "$1" "$dev/recovery" <<'PY'
+import gzip, struct, sys
+rd = gzip.compress(b"070701" + sys.argv[1].encode() + b"\0" * 100)
+kernel = b"K" * 5000
+page = 2048
+hdr = b"ANDROID!" + struct.pack("<IIIIIIIII", len(kernel), 0x8000, len(rd), 0, 0, 0, 0, page, 0)
+hdr = hdr.ljust(page, b"\0")
+pad = lambda b: b + b"\0" * (-len(b) % page)
+open(sys.argv[2], "wb").write(hdr + pad(kernel) + pad(rd))
+PY
+}
+mkrec "ro.orangefox.version=R11"
+ln -sf "$dev/recovery" "$dev/by-name/recovery"
+export HAKIOS_BYNAME="$dev/by-name" HAKIOS_DATA_ADB="$FAKE_PHONE/adb"
+FAKE_ROM=lineage "$ROOT/tools/diag/phone-check.sh" > "$T/pc.log" 2>&1 || true
+check "phone-check: custom ROM recognised" grep -q '^INFO  ROM .*custom: 20.0' "$T/pc.log"
+check "phone-check: MIUI firmware under it" grep -q 'firmware MIUI.*V12.5.4.0.RJCMIXM' "$T/pc.log"
+check "phone-check: OrangeFox found in the recovery partition" grep -q '^PASS  recovery .*OrangeFox' "$T/pc.log"
+check "phone-check: Magisk root" grep -q '^PASS  root .*Magisk' "$T/pc.log"
+check "phone-check: says to back up before changing the ROM" grep -q 'JANGAN tukar ROM' "$T/pc.log"
+check "phone-check: wrote its report" bash -c "ls '$T'/diag/phone-*.txt >/dev/null"
+check "phone-check: no serial in the report" bash -c "! grep -q ABCDEF1234 '$T'/diag/phone-*.txt"
+touch "$FAKE_PHONE/adb/ksud"
+mkrec "nothing special here"
+"$ROOT/tools/diag/phone-check.sh" > "$T/pc2.log" 2>&1 || true
+check "phone-check: MIUI recognised" grep -q '^INFO  ROM .*MIUI V125' "$T/pc2.log"
+check "phone-check: KernelSU recognised" grep -q '^PASS  root .*KernelSU' "$T/pc2.log"
+check "phone-check: stock recovery warned" grep -q '^WARN  recovery .*stok' "$T/pc2.log"
 echo "$pass checks passed"

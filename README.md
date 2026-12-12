@@ -13,6 +13,8 @@ MediaTek projek [HakiOS](https://github.com/oosexgang/hakios-xnu-kernel) (branch
 
 0. [docs/SETUP.md](docs/SETUP.md): `tools\setup\setup.ps1` (PowerShell) kemudian `tools/setup/setup.sh` memasang dan
    memuat turun semua yang diperlukan (Git Bash, Python, adb/fastboot, pemacu USB, Magisk) ke `deps/`.
+   Kemudian `tools/diag/phone-check.sh`: apa yang ada dalam phone (ROM, firmware, root, recovery) dan sama ada boleh
+   guna yang sedia ada ([docs/PHONE.md](docs/PHONE.md)).
 1. [docs/BACKUP.md](docs/BACKUP.md): langkah demi langkah, dari unlock bootloader hingga backup disahkan di dua tempat.
 2. `tools/diag/preflight.sh`: mesti tiada FAIL.
 3. Bila ada masalah: `tools/doctor/doctor.sh` ([docs/DOCTOR.md](docs/DOCTOR.md)).
@@ -27,6 +29,7 @@ MediaTek projek [HakiOS](https://github.com/oosexgang/hakios-xnu-kernel) (branch
 | `tools/backup/verify.sh` | Tidak | Sahkan folder backup (atau salinannya) tanpa phone |
 | `tools/backup/restore.sh` | **Ya, satu partition** | Selepas memeriksa imej, phone yang sama, saiz, mount; menyimpan keadaan semasa dahulu; anda taip nama partition |
 | `tools/doctor/doctor.sh` | Hanya selepas `YA` | Kenal pasti keadaan phone (Android/recovery/FASTBOOT/download/tiada), banding dengan backup, tawar rawatan |
+| `tools/diag/phone-check.sh` | Tidak | ROM/firmware/root/recovery/pstore phone sekarang, dan apa maksudnya |
 | `tools/diag/preflight.sh` | Tidak | Kesediaan komputer, phone dan backup |
 | `tools/diag/collect.sh` | Tidak | Log larian XNU (pstore), dmesg, device tree dan lain-lain, tanpa siri/IMEI/MAC |
 | `tools/diag/analyze.py` | - | Peringkat boot, masalah dikenali (`rules.json`), panic |

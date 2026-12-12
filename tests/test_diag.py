@@ -21,6 +21,7 @@ def load(name):
 
 analyze = load("analyze")
 redact = load("redact")
+reckind = load("recovery-kind")
 
 
 def ids(report):
@@ -178,6 +179,45 @@ class Redact(unittest.TestCase):
     def test_binary_passes(self):
         src = bytes(range(256))
         self.assertEqual(redact.redact(src), src)
+
+
+
+def bootimg(ramdisk: bytes, version: int = 0) -> bytes:
+    import struct
+    kernel = b"K" * 3000
+    page = 4096 if version >= 3 else 2048
+    if version >= 3:
+        hdr = b"ANDROID!" + struct.pack("<IIIII", len(kernel), len(ramdisk), 0, 0, 0)
+        hdr += b"\0" * (40 - len(hdr)) + struct.pack("<I", version)
+    else:
+        hdr = b"ANDROID!" + struct.pack("<IIIIIIIII", len(kernel), 0, len(ramdisk), 0, 0, 0, 0, page, 0)
+        hdr += struct.pack("<I", version)
+    pad = lambda b: b + b"\0" * (-len(b) % page)
+    return pad(hdr) + pad(kernel) + pad(ramdisk)
+
+
+class RecoveryKind(unittest.TestCase):
+    def test_compressions(self):
+        import gzip as gz
+        import lzma
+        cpio = b"070701 ... ro.orangefox.version ... TWRP ..."
+        for comp in (gz.compress, lambda d: lzma.compress(d, lzma.FORMAT_XZ),
+                     lambda d: lzma.compress(d, lzma.FORMAT_ALONE)):
+            for v in (0, 2, 3, 4):
+                kind, _ = reckind.classify(bootimg(comp(cpio), v))
+                self.assertEqual(kind, "OrangeFox", (comp, v))
+
+    def test_twrp_and_stock(self):
+        import gzip as gz
+        self.assertEqual(reckind.classify(bootimg(gz.compress(b"070701 twrp.version=3.7")))[0], "TWRP")
+        self.assertEqual(reckind.classify(bootimg(gz.compress(b"070701 miui recovery")))[0], "stock")
+
+    def test_unopenable(self):
+        kind, how = reckind.classify(bootimg(b"\x02\x21\x4c\x18" + b"\0" * 64))
+        self.assertEqual(kind, "unknown")
+        self.assertIn("lz4", how)
+        self.assertEqual(reckind.classify(b"\0" * 4096)[0], "unknown")
+        self.assertEqual(reckind.classify(bootimg(b"\x1f\x8b\x08garbage"))[0], "unknown")
 
 
 if __name__ == "__main__":
