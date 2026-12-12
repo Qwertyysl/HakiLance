@@ -158,6 +158,9 @@ def markdown(r):
 
 
 def main(argv=None):
+    # Windows writes stdout in the console's code page: a log's non-ASCII bytes would stop the report
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("paths", nargs="+")
     ap.add_argument("--json", action="store_true")

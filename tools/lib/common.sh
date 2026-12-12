@@ -7,6 +7,7 @@
 #   HAKIOS_SERIAL    which phone, when more than one is connected
 #   HAKIOS_SU        the su command on the phone (default: searched; Magisk's is /debug_ramdisk/su)
 #   HAKIOS_REMOTE_TMP  a directory on the phone the shell user can write (default /data/local/tmp)
+#   HAKIOS_CID       the eMMC's CID file on the phone (default /sys/block/mmcblk0/device/cid; tests change it)
 
 # shellcheck disable=SC2034  # used by the scripts that source this file
 HK_REMOTE_TMP=${HAKIOS_REMOTE_TMP:-/data/local/tmp}
@@ -47,11 +48,12 @@ hk_adb() {
 	fi
 }
 
-# A file on this computer, as the adb/fastboot program can open it: a Windows path for adb.exe under Git Bash or WSL.
+# A file on this computer, as PROGRAM (default: adb) can open it: a Windows path for a Windows program under Git Bash,
+# or for an .exe under WSL.   hk_host_path FILE [PROGRAM]
 hk_host_path() {
 	case $HK_HOST in
 	gitbash) cygpath -w "$1" ;;
-	wsl) case $ADB in *.exe) wslpath -w "$1" ;; *) printf '%s' "$1" ;; esac ;;
+	wsl) case ${2:-$ADB} in *.exe) wslpath -w "$1" ;; *) printf '%s' "$1" ;; esac ;;
 	*) printf '%s' "$1" ;;
 	esac
 }
@@ -71,7 +73,9 @@ hk_find_python() {
 	done
 	die "Python 3.8+ tidak dijumpai. Windows: pasang dari python.org (tanda 'Add python.exe to PATH')."
 }
-hk_python() { hk_find_python; "${HK_PY[@]}" "$@"; }
+# PYTHONUTF8: Windows Python otherwise writes to a pipe or file in the console's code page (cp1252), and stops at
+# the first character of a log that does not fit.
+hk_python() { hk_find_python; PYTHONUTF8=1 PYTHONIOENCODING=utf-8 "${HK_PY[@]}" "$@"; }
 
 # A shell command on the phone whose output is text: CRs stripped (adb.exe, old adb with a pty).
 # stdin is closed: adb would otherwise eat what the user types at a later prompt.
@@ -146,6 +150,37 @@ hk_root_sh() { hk_sh "$(hk_root_cmd "$1")"; }
 hk_root_exec_out() { hk_adb exec-out "$(hk_root_cmd "$1")" < /dev/null; }
 
 hk_prop() { hk_sh "getprop $1" | head -n 1; }
+
+# The directory of partition names that holds NAME: PREFERRED (from device-info.txt) if it does, else the usual
+# places. A recovery often has only /dev/block/platform/bootdevice/by-name where Android has /dev/block/by-name.
+hk_byname_for() { # preferred-dir name -> dir (root needed)
+	local pref=$1 n=$2 d
+	hk_safe_path "$pref" || pref=/dev/block/by-name
+	hk_safe_name "$n" || return 1
+	d=$(hk_root_sh "for d in $pref /dev/block/by-name /dev/block/platform/bootdevice/by-name \
+/dev/block/platform/*/by-name; do if [ -e \$d/$n ]; then echo \$d; break; fi; done" | head -n 1)
+	hk_safe_path "$d" || return 1
+	printf '%s' "$d"
+}
+
+# Which phone this is, without writing anything that identifies it down: the SHA-256 of the eMMC's CID. The CID is
+# the same in Android and in recovery (ro.serialno is not: some recoveries report it empty or 0123456789ABCDEF).
+HK_CID=${HAKIOS_CID:-/sys/block/mmcblk0/device/cid}
+hk_cid_sha256() { # -> the hash, or nothing when the CID cannot be read (root needed)
+	local c
+	hk_safe_path "$HK_CID" || return 0
+	c=$(hk_root_sh "cat $HK_CID 2>/dev/null" | head -n 1 | tr -d ' ')
+	case $c in '' | *[!0-9a-fA-F]*) return 0 ;; esac
+	[ ${#c} -eq 32 ] || return 0
+	printf '%s' "$c" | sha256_stdin
+}
+# The same for ro.serialno, the older way: nothing when the value means nothing.
+hk_serial_sha256() {
+	local s
+	s=$(hk_prop ro.serialno)
+	case $s in '' | 0123456789ABCDEF | unknown) return 0 ;; esac
+	printf '%s' "$s" | sha256_stdin
+}
 
 hk_in_recovery() {
 	[ "$(hk_adb get-state 2>/dev/null < /dev/null | tr -d '\r')" = recovery ] || [ "$(hk_prop ro.bootmode)" = recovery ]

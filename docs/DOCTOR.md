@@ -38,8 +38,22 @@ tools/doctor/doctor.sh --backup DIR     # backup lain (contoh salinan kedua)
   rawatan: tools/backup/restore.sh <backup> md1img  (dari recovery jika ia di-mount)
 ```
 
-`nvdata`, `nvcfg` dan `persist` memang ditulis oleh Android sendiri, jadi "berbeza" bagi mereka hanya `[info]`. Ia
-menjadi masalah hanya jika modem tidak hidup (`baseband kosong`) atau IMEI hilang: lihat `--symptom no-imei`.
+`nvdata`, `nvcfg`, `persist`, `protect1` dan `protect2` memang ditulis oleh Android sendiri, jadi "berbeza" bagi
+mereka hanya `[info]` dan **tidak ditawarkan** dalam menu. Ia menjadi `[MASALAH]` (dan ditawarkan) hanya jika modem
+tidak hidup (`baseband kosong`): lihat `--symptom no-imei`. Menu hanya menawarkan partition yang bermasalah, dan
+`boot` (memulihkan boot dari backup = membuang loader HakiOS).
+
+## Bagaimana backup digunakan
+
+- Doktor membaca `MANIFEST.tsv` sahaja semasa bermula (tidak menyemak seluruh backup: `super` 9 GB akan nampak
+  seperti tergantung). Semakan penuh: `tools/backup/verify.sh <backup>`.
+- Setiap imej disemak (saiz dan SHA-256) **sebelum digunakan**. Imej lain yang rosak dalam backup tidak menghalang
+  pemulihan `boot`; imej yang rosak itu sendiri tidak ditawarkan, dan doktor menyuruh guna salinan kedua.
+- "flash boot dari fail lain": fail mesti bermula dengan `ANDROID!` (imej boot Android) dan tidak lebih besar dari
+  partition boot dalam backup. Laluan boleh diseret ke tetingkap Git Bash (petik dibuang; `C:\...` diterima).
+- Dalam FASTBOOT, jika `product` bukan lancelot, doktor berhenti tanpa menawarkan apa-apa.
+- Log pstore yang hanya mengandungi log Linux (reboot Android biasa) dilaporkan sebagai "tiada larian XNU". Tanpa
+  Python, ringkasan log dilangkau; rawatan lain masih berfungsi.
 
 ## Batasan (jujur)
 

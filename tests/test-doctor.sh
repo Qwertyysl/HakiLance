@@ -26,6 +26,9 @@ for n in nvram nvdata nvcfg persist proinfo protect1 protect2 seccfg lk boot vbm
 	i=$((i + 1))
 done
 boot="$dev/mmcblk0p10" nvram="$dev/mmcblk0p1"
+printf 'ANDROID!' | dd of="$boot" conv=notrunc 2>/dev/null # a boot image's magic
+printf '150100513733333442087c3e2c00e4b1\n' > "$FAKE_PHONE/cid"
+export HAKIOS_CID="$FAKE_PHONE/cid"
 export ADB="$TESTS/fakephone/adb" FASTBOOT="$TESTS/fakephone/fastboot"
 export HAKIOS_BYNAME="$dev/by-name" HAKIOS_EMMC="$dev/mmcblk0" HAKIOS_REMOTE_TMP="$FAKE_PHONE/tmp"
 export HAKIOS_PSTORE="$FAKE_PHONE/pstore"
@@ -69,7 +72,20 @@ check "fastboot: no reboot when declined" test ! -f "$FAKE_PHONE/rebooted"
 FAKE_STATE=fastboot FAKE_UNLOCKED=no run "1\nYA\n" "$T/fb-locked.log"
 check "fastboot: locked bootloader detected" grep -q 'BERKUNCI' "$T/fb-locked.log"
 check "fastboot: nothing written when locked" bash -c "! cmp -s '$boot' '$B/partitions/boot.img'"
+printf 'not a boot image' > "$T/junk.img"
+FAKE_STATE=fastboot run "2\n$T/junk.img\nYA\n" "$T/fb-junk.log"
+check "fastboot: a file that is not a boot image is refused" grep -q 'bukan imej boot Android' "$T/fb-junk.log"
+{ printf 'ANDROID!'; head -c $((2 * 1024 * 1024)) /dev/zero; } > "$T/big.img"
+FAKE_STATE=fastboot run "2\n'$T/big.img'\nYA\n" "$T/fb-big.log"
+check "fastboot: a quoted path is understood, an image too big refused" grep -q 'lebih besar dari partition boot' "$T/fb-big.log"
+check "... nothing written" bash -c "! cmp -s '$boot' '$B/partitions/boot.img'"
+FAKE_STATE=fastboot FAKE_DEVICE=merlinx run "1\nYA\n" "$T/fb-other.log"
+check "fastboot: another model: nothing offered" bash -c "grep -q 'bukan lancelot' '$T/fb-other.log' && ! grep -q 'Rawatan yang ditawarkan' '$T/fb-other.log'"
+cp "$B/partitions/dtbo.img" "$T/dtbo-copy.img"
+printf 'X' | dd of="$B/partitions/dtbo.img" bs=1 seek=5 conv=notrunc 2>/dev/null
 FAKE_STATE=fastboot run "1\nYA\n" "$T/fb-yes.log"
+cp "$T/dtbo-copy.img" "$B/partitions/dtbo.img"
+check "fastboot: another image damaged does not block the boot restore" grep -q 'pulihkan boot dari backup' "$T/fb-yes.log"
 check "fastboot: boot restored from backup" cmp -s "$boot" "$B/partitions/boot.img"
 check "fastboot: rebooted" test -f "$FAKE_PHONE/rebooted"
 
@@ -92,10 +108,31 @@ check "--check writes nothing" bash -c "! cmp -s '$nvram' '$B/partitions/nvram.i
 FAKE_STATE=device run "1\nnvram\n" "$T/imei-fix.log"
 check "android: nvram restored through restore.sh" cmp -s "$nvram" "$B/partitions/nvram.img"
 
+# ---- Android wrote nvdata and protect1 itself: information, never offered while the modem works ----
+nvdata="$dev/mmcblk0p2" protect1="$dev/mmcblk0p6"
+cp "$nvdata" "$T/nvdata-ok" && cp "$protect1" "$T/protect1-ok"
+head -c 512 /dev/zero | dd of="$nvdata" conv=notrunc 2>/dev/null
+head -c 512 /dev/zero | dd of="$protect1" conv=notrunc 2>/dev/null
+set +e
+FAKE_STATE=device "$D" --backup "$B" --check > "$T/drift.log" 2>&1
+code=$?
+set -e
+check "normal drift of nvdata/protect1 is not a problem" test $code -eq 0
+FAKE_STATE=device run "1\n" "$T/drift-menu.log"
+check "... and nothing is offered for it" bash -c "! grep -q 'pulihkan nvdata\|pulihkan protect1' '$T/drift-menu.log'"
+set +e
+FAKE_STATE=device FAKE_NO_BASEBAND=1 "$D" --backup "$B" --check > "$T/drift-nomodem.log" 2>&1
+set -e
+check "with the modem dead, nvdata's difference is a problem" grep -q 'nvdata berbeza dari backup DAN modem' "$T/drift-nomodem.log"
+cp "$T/nvdata-ok" "$nvdata" && cp "$T/protect1-ok" "$protect1"
+
 # ---- the last XNU run is summarised ----
 cp "$TESTS/logs/hang-after-launchd.log" "$FAKE_PHONE/pstore/console-ramoops-0"
 FAKE_STATE=device "$D" --backup "$B" --check > "$T/log.log" 2>&1 || true
 check "last run summarised from pstore" grep -q 'peringkat terakhir: launchd' "$T/log.log"
+printf '[    0.000000] Booting Linux on physical CPU 0x0\n[    5.1] init: reboot\n' > "$FAKE_PHONE/pstore/console-ramoops-0"
+FAKE_STATE=device "$D" --backup "$B" --check > "$T/linux.log" 2>&1 || true
+check "a Linux-only pstore is not taken for an XNU run" grep -q 'hanya ada log Linux' "$T/linux.log"
 
 # ---- recovery ----
 FAKE_STATE=recovery "$D" --backup "$B" --check > "$T/rec.log" 2>&1 || true

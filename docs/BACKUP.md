@@ -180,7 +180,8 @@ langkah 1).
 tools/backup/verify.sh backup/lancelot-<tarikh>-<masa>
 ```
 
-Mesti berakhir dengan `[ok] N imej utuh`. Kemudian salin **seluruh folder** ke tempat kedua (pemacu USB/HDD luar,
+Mesti berakhir dengan `[ok] N imej utuh` dan exit 0. Partition bukan kritikal yang tidak pernah berjaya dibaca
+hanya diberi amaran (`[!]`); imej rosak/hilang, atau partition kritikal yang tidak dibaca, = gagal. Kemudian salin **seluruh folder** ke tempat kedua (pemacu USB/HDD luar,
 cloud peribadi yang disulitkan), bersama ROM fastboot (langkah 5) dan dua imej boot. Sahkan salinan itu juga:
 
 ```sh
@@ -220,7 +221,13 @@ tools/backup/restore.sh B nvram
 `nvdata` (dan `nvcfg`, `persist`, `protect1`, `protect2`) di-mount oleh Android: `restore.sh` hanya menulisnya
 dari **recovery** (TWRP/OrangeFox). Sebelum menulis apa-apa, skrip memeriksa:
 - imej utuh (saiz dan SHA-256) dan berstatus OK dalam backup;
-- phone ini **phone yang sama** dengan backup (cincangan nombor siri), bukan sekadar model yang sama;
+- phone ini **phone yang sama** dengan backup, bukan sekadar model yang sama: cincangan CID eMMC (sama dalam
+  Android dan recovery); jika CID tidak dapat dibaca, cincangan nombor siri. Jika berbeza: berhenti, tiada cara
+  untuk memaksa (data IMEI satu phone tidak boleh dipindah ke phone lain). Jika **tiada apa** dapat dibandingkan
+  (backup lama, recovery tanpa nombor siri), ia berhenti juga; hanya jika kau **pasti** ini phone yang sama:
+  `HAKIOS_SAME_PHONE=1 tools/backup/restore.sh B nvdata`;
+- partition dicari dalam direktori by-name dari backup, kemudian di tempat biasa recovery
+  (`/dev/block/platform/bootdevice/by-name`);
 - saiz partition sama tepat, dan ia tidak di-mount atau dipakai device-mapper;
 - kemudian ia **menyimpan keadaan semasa partition** ke `B/pre-restore/` (jalan pulang jika backup itu salah),
   minta kau taip nama partition, menulis, dan membaca semula untuk membandingkan.

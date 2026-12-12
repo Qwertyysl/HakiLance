@@ -27,10 +27,18 @@ while [ $# -gt 0 ]; do
 	esac
 done
 
+hk_find_python # once, here: without it every file would come out empty
 hk_find_adb
 hk_pick_device
 ROOTED=1
 hk_find_root || { ROOTED=0; warn "tiada root: dmesg, pstore, iomem dan device tree tidak dapat dibaca"; }
+
+# The phone's own serial numbers, blanked wherever they appear (also inside the binary device tree).
+LIT=()
+for v in "$(hk_prop ro.serialno)" "$(hk_prop ro.boot.serialno)" \
+	"$( [ $ROOTED = 1 ] && hk_root_sh 'cat /proc/device-tree/serial-number 2>/dev/null' | tr -d '\000' | head -n 1)"; do
+	case $v in '' | 0123456789ABCDEF | unknown) ;; *) LIT+=(--literal "$v") ;; esac
+done
 
 STAMP=$(date +%Y%m%d-%H%M%S)
 [ -n "$OUT" ] || OUT="$ROOT/diag/$STAMP"
@@ -38,7 +46,7 @@ mkdir -p "$OUT/pstore"
 info "ke $OUT"
 
 # Blank what identifies the phone: serial numbers, IMEI-like 15-digit numbers, MAC addresses.
-redact() { hk_python "$HERE/redact.py"; }
+redact() { hk_python "$HERE/redact.py" ${LIT[@]+"${LIT[@]}"} "$@"; }
 grab() { # file, command (as the shell user)
 	hk_sh "$2" 2>&1 | redact > "$OUT/$1"
 }
@@ -92,7 +100,7 @@ fi
 if [ $DT = 1 ] && [ $ROOTED = 1 ]; then
 	info "device tree"
 	# its /chosen bootargs carry androidboot.serialno: blanked with X's of the same length, so the blob stays valid
-	hk_root_exec_out 'cat /sys/firmware/fdt' 2>/dev/null | hk_python "$HERE/redact.py" --same-length > "$OUT/fdt.dtb"
+	hk_root_exec_out 'cat /sys/firmware/fdt' 2>/dev/null | redact --same-length > "$OUT/fdt.dtb"
 	if [ -s "$OUT/fdt.dtb" ] && command -v dtc >/dev/null 2>&1; then
 		dtc -q -I dtb -O dts "$OUT/fdt.dtb" 2>/dev/null | redact > "$OUT/phone.dts" || warn "dtc gagal"
 	fi

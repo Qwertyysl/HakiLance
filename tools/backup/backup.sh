@@ -186,8 +186,9 @@ fi
 		echo "$p=$(hk_prop "$p")"
 	done
 	echo "root=$HK_ROOT_MODE"
-	# which phone this is, without writing its serial number down: restore.sh compares it
-	echo "serial_sha256=$(printf '%s' "$(hk_prop ro.serialno)" | sha256_stdin)"
+	# which phone this is, without writing anything that identifies it down: restore.sh compares these
+	echo "emmc_cid_sha256=$(hk_cid_sha256)"
+	echo "serial_sha256=$(hk_serial_sha256)"
 	echo "magisk=$(hk_sh 'magisk -v' 2>/dev/null | head -n 1 || true)"
 	echo "emmc_bytes=$emmc_size"
 	echo "byname=$(printf '%s\n' "$enum" | awk -F'|' '$1 == "B" { print $2 }')"
@@ -249,16 +250,23 @@ for i in "${!I_NAME[@]}"; do
 	rm -f "$file.part"
 	if [ $status = OK ]; then
 		rm -f "$file.live"
-	elif [ -n "$live" ]; then
+	else
+		# Not read consistently this time (it kept changing, or the transfer failed). An image an earlier run read
+		# consistently, and still intact, stays with its row: a bad run never makes a backup worse.
 		prev=$(awk -F'\t' -v n="$name" 'NR > 1 && $1 == n && $5 == "OK" { print $4 }' "$MANIFEST" 2>/dev/null || true)
-		if [ -n "$prev" ] && [ -f "$file" ] && [ "$(host_sha256 "$file")" = "$prev" ]; then
-			# an earlier run read it consistently: that image and its row stay; this read is set aside
-			warn "$name: imej OK dari larian sebelum ini dikekalkan; bacaan berubah ini disimpan sebagai $name.img.live"
+		if [ -n "$prev" ] && [ -f "$file" ] && [ "$(host_size "$file")" = "$size" ] && [ "$(host_sha256 "$file")" = "$prev" ]; then
+			if [ -n "$live" ]; then
+				warn "$name: imej OK dari larian sebelum ini dikekalkan; bacaan berubah ini disimpan sebagai $name.img.live"
+			else
+				warn "$name: bacaan kali ini gagal; imej OK dari larian sebelum ini dikekalkan"
+			fi
 			printf '  %-22s %10s  %-4s  %ss\n' "$name" "$(human "$size")" "OK*" $(($(date +%s) - t0)) >&2
 			continue # no row: the merge below keeps the earlier OK row
 		fi
-		mv -f "$file.live" "$file"
-		status=LIVE sha=$live
+		if [ -n "$live" ]; then
+			mv -f "$file.live" "$file"
+			status=LIVE sha=$live
+		fi
 	fi
 	printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$src" "$size" "${sha:--}" "$status" >> "$MANIFEST.new"
 	printf '  %-22s %10s  %-4s  %ss\n' "$name" "$(human "$size")" "$status" $(($(date +%s) - t0)) >&2
@@ -293,7 +301,9 @@ for c in $CRITICAL; do
 	case $s in
 	OK) ;;
 	MISSING)
-		if printf '%s\n' "$enum" | grep -q "^P|$c|"; then
+		# gpt_* are on every eMMC; emmc_boot0 when the phone has the device (a D line)
+		if printf '%s\n' "$enum" | grep -q "^P|$c|" || case $c in gpt_*) true ;; *) false ;; esac ||
+			{ [ "$c" = emmc_boot0 ] && printf '%s\n' "$enum" | grep -q '^D|.*boot0|'; }; then
 			warn "kritikal $c: tidak dibaca"
 			bad=1
 		else

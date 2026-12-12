@@ -62,6 +62,7 @@ class Analyze(unittest.TestCase):
         self.assertEqual(ids(r)[0], "watchdog_hang")  # high before medium
         reached = {s["id"] for s in r["stages"] if s["reached"]}
         self.assertIn("launchd", reached)
+        self.assertIn("root", reached)  # "emmc: found APFS container"
         self.assertNotIn("springboard", reached)
         self.assertEqual(r["last_stage"], "launchd")
         self.assertEqual(r["next_stage"], "backboardd")
@@ -151,6 +152,27 @@ class Redact(unittest.TestCase):
         self.assertEqual(len(out), len(src))
         self.assertNotIn(b"8f3a9c2d11", out)
         self.assertIn(b"androidboot.serialno=XXXXXXXXXX", out)
+
+    def test_cpuinfo_serial_and_literals(self):
+        src = b"Hardware\t: MT6768\nSerial\t\t: 0a1b2c3d4e5f6071\nserial console\n"
+        out = redact.redact(src)
+        self.assertNotIn(b"0a1b2c3d4e5f6071", out)
+        self.assertIn(b"serial console", out)
+        dtb = b"\xd0\x0d\xfe\xed\x00\x00\x00\x0bQX7781ZZ01\x00serial-number\x00"
+        out = redact.redact(dtb, same_length=True, literals=[b"QX7781ZZ01"])
+        self.assertEqual(len(out), len(dtb))
+        self.assertNotIn(b"QX7781ZZ01", out)
+
+    def test_windows_code_page(self):
+        # python.org Python on Windows writes a redirected stdout in cp1252; a log's odd bytes must not stop it
+        with tempfile.TemporaryDirectory() as d:
+            log = pathlib.Path(d) / "x.log"
+            log.write_bytes(b"mtkloader: start \xff\xfe caf\xc3\xa9\npanic(cpu 0 caller 0x1): boom\n")
+            env = {"PATH": "/usr/bin:/bin", "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0", "LC_ALL": "C"}
+            for args in ([str(log)], ["--json", str(log)]):
+                p = subprocess.run([sys.executable, "-X", "utf8=0", str(ROOT / "tools/diag/analyze.py")] + args,
+                                   capture_output=True, env=env)
+                self.assertEqual(p.returncode, 0, p.stderr)
 
     def test_binary_passes(self):
         src = bytes(range(256))

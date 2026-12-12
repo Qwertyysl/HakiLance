@@ -45,19 +45,22 @@ def first_props(body: str, names=("reg", "interrupts", "clock-frequency", "metho
 
 
 def main() -> int:
+    # Windows writes stdout in the console's code page: a log's non-ASCII bytes would stop the report
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     d = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "dump")
     print(f"# lancelot dump: {d}\n")
 
     cpuinfo = d / "cpuinfo.txt"
     if cpuinfo.exists():
-        parts = re.findall(r"CPU part\s*:\s*(0x[0-9a-f]+)", cpuinfo.read_text(), re.I)
+        parts = re.findall(r"CPU part\s*:\s*(0x[0-9a-f]+)", cpuinfo.read_text(encoding="utf-8", errors="replace"), re.I)
         names = {"0xd05": "A55", "0xd0a": "A75"}
         print("## CPU\n")
         print(", ".join(f"cpu{i}={names.get(p.lower(), p)}" for i, p in enumerate(parts)) or "(tiada CPU part)")
         print()
     meminfo = d / "meminfo.txt"
     if meminfo.exists():
-        m = re.search(r"MemTotal:\s*(\d+)", meminfo.read_text())
+        m = re.search(r"MemTotal:\s*(\d+)", meminfo.read_text(encoding="utf-8", errors="replace"))
         if m:
             print(f"## RAM\n\nMemTotal {int(m.group(1)) / 1024 / 1024:.2f} GiB\n")
 
@@ -65,7 +68,7 @@ def main() -> int:
     if not dts_file.exists():
         print("## Device tree\n\nphone.dts tiada (perlu root + dtc). Nilai `verify` belum boleh disahkan.\n")
         return 0
-    dts = dts_file.read_text(errors="replace")
+    dts = dts_file.read_text(encoding="utf-8", errors="replace")
     print("## Device tree\n")
     print("| Blok | Node | Nilai |\n| --- | --- | --- |")
     found = set()

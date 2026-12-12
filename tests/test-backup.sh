@@ -39,6 +39,10 @@ ln -s "$dev/mmcblk0boot0" "$dev/by-name/preloader"  # read as emmc_boot0, not tw
 
 export ADB="$TESTS/fakephone/adb"
 export HAKIOS_BYNAME="$dev/by-name" HAKIOS_EMMC="$dev/mmcblk0" HAKIOS_REMOTE_TMP="$FAKE_PHONE/tmp"
+# the eMMC's CID: which phone this is (another phone has another one)
+printf '150100513733333442087c3e2c00e4b1\n' > "$FAKE_PHONE/cid"
+printf '15010051373333344208aaaaaaaaaaaa\n' > "$FAKE_PHONE/cid-other"
+export HAKIOS_CID="$FAKE_PHONE/cid"
 B="$T/backup"
 
 # ---- backup ---------------------------------------------------------------------------------------------------------
@@ -93,6 +97,16 @@ cp "$T/nvdata-ok.img" "$dev/mmcblk0p2"
 
 HAKIOS_DIAG_DIR="$T/diag" HAKIOS_PSTORE="$T/none" "$ROOT/tools/diag/preflight.sh" --backup "$B" > "$T/pre.log" 2>&1 || true
 check "preflight accepts the good backup" grep -q '^PASS  backup' "$T/pre.log"
+check "device-info has the CID's hash, not the CID" bash -c "grep -q '^emmc_cid_sha256=[0-9a-f]\{64\}$' '$B/device-info.txt' && ! grep -q 7c3e2c00 '$B/device-info.txt'"
+
+# a later run that cannot read a partition at all keeps the earlier OK image and its row
+cp "$dev/mmcblk0p3" "$T/nvcfg-ok.img"
+head -c 100 /dev/zero | dd of="$dev/mmcblk0p3" conv=notrunc 2>/dev/null # Android changed nvcfg since
+FAKE_CORRUPT=mmcblk0p3 FAKE_CORRUPT_ALWAYS=1 "$ROOT/tools/backup/backup.sh" --out "$B" --only nvcfg > "$T/fail.log" 2>&1 || true
+check "failed re-read keeps the earlier OK row" grep -q "^nvcfg	.*	OK$" "$B/MANIFEST.tsv"
+check "failed re-read says so" grep -q 'OK\*' "$T/fail.log"
+check "... and the backup still verifies" "$ROOT/tools/backup/verify.sh" "$B"
+cp "$T/nvcfg-ok.img" "$dev/mmcblk0p3"
 
 # ---- verify ---------------------------------------------------------------------------------------------------------
 check "verify passes on a good backup" "$ROOT/tools/backup/verify.sh" "$B"
@@ -101,6 +115,12 @@ printf 'X' | dd of="$T/broken/partitions/lk.img" bs=1 seek=10 conv=notrunc 2>/de
 check "verify fails on a changed byte" bash -c "! '$ROOT/tools/backup/verify.sh' '$T/broken' 2>/dev/null"
 rm "$T/broken/partitions/dtbo.img"
 check "verify fails on a missing image" bash -c "! '$ROOT/tools/backup/verify.sh' '$T/broken' 2>/dev/null"
+cp -r "$B" "$T/hole"
+printf 'cache\t/dev/x\t4096\t-\tFAIL\n' >> "$T/hole/MANIFEST.tsv"
+check "verify: a non-critical partition never read is only a warning" "$ROOT/tools/backup/verify.sh" "$T/hole"
+printf 'proinfo\t/dev/x\t4096\t-\tFAIL\n' > "$T/hole/row"
+awk -F'\t' '$1 != "proinfo"' "$T/hole/MANIFEST.tsv" | cat - "$T/hole/row" > "$T/hole/m" && mv "$T/hole/m" "$T/hole/MANIFEST.tsv"
+check "verify: a critical partition never read fails" bash -c "! '$ROOT/tools/backup/verify.sh' '$T/hole' 2>/dev/null"
 
 # ---- restore --------------------------------------------------------------------------------------------------------
 head -c 65536 /dev/zero | dd of="$dev/mmcblk0p1" conv=notrunc 2>/dev/null # "nvram wiped"
@@ -116,8 +136,15 @@ check "restore refuses nvdata while Android runs" bash -c "! (echo nvdata | '$RO
 check "restore writes nvdata from recovery" bash -c "echo nvdata | FAKE_STATE=recovery '$ROOT/tools/backup/restore.sh' '$B' nvdata >/dev/null 2>&1"
 check "nvdata restored" cmp -s "$B/partitions/nvdata.img" "$dev/mmcblk0p2"
 head -c 4096 /dev/zero | dd of="$dev/mmcblk0p1" conv=notrunc 2>/dev/null
-check "restore refuses a backup of another phone" bash -c "! (echo nvram | FAKE_SERIAL=OTHER '$ROOT/tools/backup/restore.sh' '$B' nvram 2>/dev/null)"
+check "restore refuses a backup of another phone (CID)" bash -c "! (echo nvram | HAKIOS_CID='$FAKE_PHONE/cid-other' '$ROOT/tools/backup/restore.sh' '$B' nvram 2>/dev/null)"
 check "... and wrote nothing" bash -c "! cmp -s '$B/partitions/nvram.img' '$dev/mmcblk0p1'"
+check "the CID decides, not a recovery's odd serial" bash -c "echo nvram | FAKE_STATE=recovery FAKE_SERIAL=0123456789ABCDEF '$ROOT/tools/backup/restore.sh' '$B' nvram >/dev/null 2>&1"
+check "... nvram restored" cmp -s "$B/partitions/nvram.img" "$dev/mmcblk0p1"
+head -c 4096 /dev/zero | dd of="$dev/mmcblk0p1" conv=notrunc 2>/dev/null
+check "no CID: the serial decides (another phone refused)" bash -c "! (echo nvram | HAKIOS_CID=/nonexistent FAKE_SERIAL=OTHER '$ROOT/tools/backup/restore.sh' '$B' nvram 2>/dev/null)"
+check "nothing to compare: refused" bash -c "! (echo nvram | HAKIOS_CID=/nonexistent FAKE_SERIAL=0123456789ABCDEF '$ROOT/tools/backup/restore.sh' '$B' nvram 2>/dev/null)"
+check "nothing to compare: HAKIOS_SAME_PHONE=1 lets it through" bash -c "echo nvram | HAKIOS_SAME_PHONE=1 HAKIOS_CID=/nonexistent FAKE_SERIAL=0123456789ABCDEF '$ROOT/tools/backup/restore.sh' '$B' nvram >/dev/null 2>&1"
+check "... nvram restored" cmp -s "$B/partitions/nvram.img" "$dev/mmcblk0p1"
 check "restore refuses the partition table" bash -c "! (echo gpt_head | '$ROOT/tools/backup/restore.sh' '$B' gpt_head 2>/dev/null)"
 check "restore refuses a corrupt image" bash -c "! (echo lk | '$ROOT/tools/backup/restore.sh' '$T/broken' lk 2>/dev/null)"
 

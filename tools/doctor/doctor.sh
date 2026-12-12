@@ -140,22 +140,31 @@ fi
 if [ -z "$BACKUP" ]; then
 	for d in "$ROOT"/backup/lancelot-*; do [ -d "$d" ] && BACKUP=$d; done
 fi
+# Only MANIFEST.tsv is read here: each image is checked (size and SHA-256) when it is about to be used, so one damaged
+# image elsewhere in the backup (or a 9 GB super) never holds up the boot restore.
 BACKUP_OK=0
 if [ -n "$BACKUP" ] && [ -f "$BACKUP/MANIFEST.tsv" ]; then
-	if "$ROOT/tools/backup/verify.sh" "$BACKUP" >/dev/null 2>&1; then
-		BACKUP_OK=1
-		fine "backup utuh: $BACKUP"
-	else
-		problem "backup $BACKUP tidak utuh (verify.sh gagal)"
-		treat "guna salinan kedua: tools/doctor/doctor.sh --backup <salinan>"
-	fi
+	BACKUP_OK=1
+	note "backup: $BACKUP (semakan penuh: tools/backup/verify.sh $BACKUP)"
 else
 	note "tiada backup dijumpai: rawatan yang memerlukan backup tidak ditawarkan"
 fi
 manifest_sha() { awk -F'\t' -v n="$1" 'NR > 1 && $1 == n && $5 == "OK" { print $4 }' "$BACKUP/MANIFEST.tsv" 2>/dev/null; }
-backup_img() { # name -> path of a verified image, or nothing
+manifest_bytes() { awk -F'\t' -v n="$1" 'NR > 1 && $1 == n && $5 == "OK" { print $3 }' "$BACKUP/MANIFEST.tsv" 2>/dev/null; }
+BIMG="" NO_MODEM=0
+backup_img() { # name -> BIMG set to its image when that image is intact (not in $(): problem() counts)
+	local f sha
+	BIMG=""
 	[ $BACKUP_OK = 1 ] || return 1
-	[ -n "$(manifest_sha "$1")" ] && [ -f "$BACKUP/partitions/$1.img" ] && printf '%s' "$BACKUP/partitions/$1.img"
+	sha=$(manifest_sha "$1")
+	f="$BACKUP/partitions/$1.img"
+	[ -n "$sha" ] && [ -f "$f" ] || return 1
+	if [ "$(host_size "$f")" != "$(manifest_bytes "$1")" ] || [ "$(host_sha256 "$f")" != "$sha" ]; then
+		problem "imej $1 dalam backup ROSAK (saiz/SHA-256 tidak sepadan)"
+		treat "guna salinan kedua backup: tools/doctor/doctor.sh --backup <salinan>"
+		return 1
+	fi
+	BIMG=$f
 }
 
 # ---- which state ------------------------------------------------------------------------------------------------------
@@ -213,14 +222,26 @@ choose() { # prints the menu from "$@" and echoes the number chosen (0 = none)
 }
 
 flash_boot_fastboot() { # image, its expected sha (empty: an image not from the backup, checked by the user)
-	local img=$1 want=$2
+	local img=$1 want=$2 max
 	[ -f "$img" ] || { echo "tiada fail: $img"; return 1; }
 	if [ -n "$want" ] && [ "$(host_sha256 "$img")" != "$want" ]; then
 		echo "SHA-256 $img tidak sepadan dengan backup: TIDAK ditulis"
 		return 1
 	fi
+	# an Android boot image starts with ANDROID! (Xiaomi's and Magisk's do; a HakiOS image built for boot does too)
+	if [ "$(head -c 8 "$img")" != 'ANDROID!' ]; then
+		echo "$img bukan imej boot Android (tiada 'ANDROID!' di awal fail): TIDAK ditulis"
+		return 1
+	fi
+	# the size of the boot partition, as the backup read it (fastboot getvar is not trusted on this LK)
+	max=$(manifest_bytes boot)
+	[ -n "$max" ] || max=$(awk -F'|' '$1 == "P" && $2 == "boot" { print $4 }' "$BACKUP/device-info.txt" 2>/dev/null)
+	if [ -n "$max" ] && [ "$(host_size "$img")" -gt "$max" ]; then
+		echo "$img ($(host_size "$img") bait) lebih besar dari partition boot ($max bait): TIDAK ditulis"
+		return 1
+	fi
 	confirm "Akan menjalankan: fastboot flash boot $img" || { echo "dibatalkan"; return 1; }
-	fb flash boot "$(hk_host_path "$img")" || { echo "fastboot flash gagal"; return 1; }
+	fb flash boot "$(hk_host_path "$img" "$FASTBOOT")" || { echo "fastboot flash gagal"; return 1; }
 	fine "boot ditulis. Menghidupkan semula..."
 	fb reboot || true
 	echo "Selepas Android naik, jalankan doktor sekali lagi untuk mengesahkan."
@@ -236,7 +257,9 @@ compare_with_backup() {
 		note "laluan tidak sah dalam device-info.txt"
 		return
 	fi
-	CHANGED=""
+	# a recovery may name the partitions in another directory than Android did
+	byname=$(hk_byname_for "$byname" boot) || { problem "direktori nama partition (by-name) tidak dijumpai pada phone"; return; }
+	OFFER="" # what the menu offers: partitions that differ and whose difference is a problem
 	for n in boot lk dtbo vbmeta md1img nvram nvdata nvcfg protect1 protect2 proinfo persist seccfg; do
 		want=$(manifest_sha "$n")
 		[ -n "$want" ] || continue
@@ -246,11 +269,23 @@ compare_with_backup() {
 		elif [ "$have" = "$want" ]; then
 			fine "$n sama dengan backup"
 		else
-			CHANGED="$CHANGED $n"
 			case $n in
-			boot) note "boot BERBEZA dari backup (normal jika loader HakiOS sedang dipasang)" ;;
-			nvdata | nvcfg | persist) note "$n berbeza dari backup (biasa: Android menulisnya; hanya masalah jika IMEI/sensor rosak)" ;;
+			boot)
+				note "boot BERBEZA dari backup (normal jika loader HakiOS sedang dipasang)"
+				OFFER="$OFFER $n" # putting the backup's boot back is how HakiOS is taken off
+				;;
+			nvdata | nvcfg | persist | protect1 | protect2)
+				# Android writes these itself: a difference is a problem only when the modem is dead
+				if [ "${NO_MODEM:-0}" = 1 ]; then
+					problem "$n berbeza dari backup DAN modem tidak hidup"
+					treat "tools/backup/restore.sh $BACKUP $n  (dari recovery)"
+					OFFER="$OFFER $n"
+				else
+					note "$n berbeza dari backup (biasa: Android menulisnya; hanya masalah jika IMEI/sensor rosak)"
+				fi
+				;;
 			*)
+				OFFER="$OFFER $n"
 				problem "$n BERBEZA dari backup"
 				cause "ditulis oleh sesuatu selain Android (alat port, flash manual)"
 				treat "tools/backup/restore.sh $BACKUP $n  (dari recovery jika ia di-mount)"
@@ -275,22 +310,30 @@ compare_with_backup() {
 	fi
 }
 
-last_run_log() { # the XNU log in pstore, analysed
+last_run_log() { # the XNU log in pstore, analysed (skipped without Python: the doctor must work without it)
 	local pst=${HAKIOS_PSTORE:-/sys/fs/pstore} tmp
 	hk_safe_path "$pst" || return
 	tmp=$(mktemp -d)
 	mkdir -p "$tmp/pstore" # the layout analyze.py reads: a collect.sh folder
 	hk_root_exec_out "cat $pst/console-ramoops-0 2>/dev/null" > "$tmp/pstore/console-ramoops-0" 2>/dev/null || true
 	if [ -s "$tmp/pstore/console-ramoops-0" ]; then
-		note "log larian sebelum ini ada dalam pstore. Ringkasan:"
-		hk_python "$ROOT/tools/diag/analyze.py" --json "$tmp" 2>/dev/null | hk_python -c '
+		if ! (hk_find_python) >/dev/null 2>&1; then
+			note "pstore ada log, tetapi Python tiada untuk menganalisisnya: tools/diag/collect.sh selepas memasang Python"
+		else
+			# A normal Android reboot leaves the Linux console here too: it is an XNU run only if a stage was reached.
+			hk_python "$ROOT/tools/diag/analyze.py" --json "$tmp" 2>/dev/null | hk_python -c '
 import json, sys
 r = json.load(sys.stdin)
+if not r.get("last_stage") and not r.get("returned"):
+    print("[info]    pstore hanya ada log Linux (tiada larian XNU sejak reboot terakhir)")
+    sys.exit(0)
+print("[info]    log larian XNU sebelum ini ada dalam pstore. Ringkasan:")
 print("           peringkat terakhir:", r.get("last_stage") or "-", "| tidak sampai:", r.get("next_stage") or "-")
 for f in r["findings"][:3]:
     print("           [%s] %s: %s" % (f["severity"].upper(), f["id"], f["meaning"]))
-' || true
-		note "simpan sebelum reboot:  tools/diag/collect.sh --note \"...\""
+print("[info]    simpan sebelum reboot:  tools/diag/collect.sh --note \"...\"")
+' 2>/dev/null || note "log pstore tidak dapat dianalisis: tools/diag/collect.sh"
+		fi
 	else
 		note "tiada log XNU dalam pstore (tiada larian sejak reboot terakhir)"
 	fi
@@ -323,7 +366,11 @@ fastboot)
 	product=$(fb_var product)
 	unlocked=$(fb_var unlocked)
 	note "fastboot: product=$product unlocked=${unlocked:-?}"
-	is_lancelot "$product" || [ -z "$product" ] || problem "fastboot melaporkan product '$product', bukan lancelot"
+	if [ -n "$product" ] && ! is_lancelot "$product"; then
+		problem "fastboot melaporkan product '$product', bukan lancelot"
+		treat "doktor ini hanya untuk Redmi 9 (lancelot): tiada apa ditawarkan untuk ditulis"
+		exit 1
+	fi
 	if [ "$unlocked" = no ]; then
 		problem "bootloader BERKUNCI"
 		cause "MiFlash 'clean all and lock' atau penguncian manual"
@@ -331,7 +378,8 @@ fastboot)
 		exit 1
 	fi
 	note "phone dalam FASTBOOT: biasanya kerana boot tidak sah atau dipaksa (Volume Bawah)"
-	boot_img=$(backup_img boot || true)
+	boot_img=""
+	backup_img boot && boot_img=$BIMG
 	items=()
 	[ -n "$boot_img" ] && items+=("pulihkan boot dari backup ($boot_img)")
 	items+=("flash boot dari fail lain (contoh boot.img ROM rasmi)" "fastboot reboot (cuba boot Android)")
@@ -342,6 +390,9 @@ fastboot)
 	2)
 		printf 'Laluan fail boot.img: '
 		read -r f || f=""
+		# a file dragged into the window arrives in quotes; a Windows path (C:\...) becomes a Git Bash one
+		f=${f#\'} f=${f%\'} f=${f#\"} f=${f%\"}
+		case $f in [A-Za-z]:\\*) [ "$HK_HOST" = gitbash ] && f=$(cygpath -u "$f") ;; esac
 		[ -n "$f" ] && flash_boot_fastboot "$f" ""
 		;;
 	3) fb reboot ;;
@@ -355,6 +406,7 @@ android | recovery)
 	if [ $state = android ]; then
 		baseband=$(hk_prop gsm.version.baseband)
 		if [ -z "$baseband" ]; then
+			NO_MODEM=1
 			problem "baseband kosong: modem tidak hidup"
 			cause "nvram/nvdata/md1img rosak atau berbeza (IMEI hilang), atau mod kapal terbang sejak boot"
 			treat "lihat perbandingan di bawah; --symptom no-imei"
@@ -372,12 +424,12 @@ android | recovery)
 	fi
 	if [ $BACKUP_OK = 1 ] && [ -n "${HK_ROOT_MODE:-}" ]; then
 		items=()
-		for n in ${CHANGED:-}; do items+=("pulihkan $n dari backup (restore.sh)"); done
+		for n in ${OFFER:-}; do items+=("pulihkan $n dari backup (restore.sh)"); done
 		if [ ${#items[@]} -gt 0 ]; then
 			c=$(choose "${items[@]}")
 			if [ "$c" -gt 0 ]; then
-				# shellcheck disable=SC2086  # CHANGED is a space-separated list of partition names
-				n=$(printf '%s\n' $CHANGED | sed -n "${c}p")
+				# shellcheck disable=SC2086  # OFFER is a space-separated list of partition names, in menu order
+				n=$(printf '%s\n' $OFFER | sed -n "${c}p")
 				"$ROOT/tools/backup/restore.sh" "$BACKUP" "$n"
 			fi
 		fi

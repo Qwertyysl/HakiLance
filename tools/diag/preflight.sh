@@ -131,7 +131,8 @@ else
 		st=$(awk -F'\t' -v n="$c" 'NR > 1 && $1 == n { print $5 }' "$BACKUP/MANIFEST.tsv")
 		if [ -z "$st" ]; then
 			grep -q "^P|$c|" "$BACKUP/device-info.txt" 2>/dev/null && crit_bad="$crit_bad $c(tiada)"
-			case $c in gpt_head | gpt_tail | emmc_boot0) crit_bad="$crit_bad $c(tiada)" ;; esac
+			case $c in gpt_head | gpt_tail) crit_bad="$crit_bad $c(tiada)" ;; esac
+			[ "$c" = emmc_boot0 ] && grep -q '^D|.*boot0|' "$BACKUP/device-info.txt" 2>/dev/null && crit_bad="$crit_bad $c(tiada)"
 		elif [ "$st" != OK ]; then
 			crit_bad="$crit_bad $c($st)"
 		fi

@@ -22,7 +22,10 @@ get-state) echo "${FAKE_STATE:-device}" ;;
 push) cp "$1" "$2"; echo "$1: 1 file pushed." ;;
 shell) PATH="$BIN:$PATH" sh -c "$*" | sed 's/$/\r/' ;; # adb with a pty ends lines with CR
 exec-out)
-	if [ -n "${FAKE_CORRUPT:-}" ] && [ -f "$FAKE_PHONE/corrupt-once" ] && [[ "$*" == *"/$FAKE_CORRUPT "* ]]; then
+	# FAKE_CORRUPT=<device name>: one transfer of it is damaged (while $FAKE_PHONE/corrupt-once exists), or every
+	# transfer with FAKE_CORRUPT_ALWAYS=1
+	if [ -n "${FAKE_CORRUPT:-}" ] && { [ -f "$FAKE_PHONE/corrupt-once" ] || [ -n "${FAKE_CORRUPT_ALWAYS:-}" ]; } &&
+		[[ "$*" == *"/$FAKE_CORRUPT "* ]]; then
 		rm -f "$FAKE_PHONE/corrupt-once"
 		PATH="$BIN:$PATH" sh -c "$*" | python3 -c 'import sys; d=bytearray(sys.stdin.buffer.read()); d[100]^=0xff; sys.stdout.buffer.write(d)'
 	else

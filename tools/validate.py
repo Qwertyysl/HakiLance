@@ -28,15 +28,15 @@ def err(msg):
 
 def mk_vars(path):
     out = {}
-    for line in path.read_text().splitlines():
+    for line in path.read_text(encoding="utf-8").splitlines():
         m = re.match(r"^([A-Z_]+)\s*:=\s*(.*)$", line)
         if m:
             out[m.group(1)] = m.group(2).strip()
     return out
 
 
-product = json.loads((DEV / "product.json").read_text())
-json.loads((ROOT / "platform/mt6768/mt6768.json").read_text())
+product = json.loads((DEV / "product.json").read_text(encoding="utf-8"))
+json.loads((ROOT / "platform/mt6768/mt6768.json").read_text(encoding="utf-8"))
 for k in REQUIRED:
     if k not in product:
         err(f"product.json: '{k}' missing")

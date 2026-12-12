@@ -6,7 +6,7 @@
 #   tools/backup/restore.sh BACKUP-DIR PARTITION
 #
 # Before writing it checks: the image is intact (size and SHA-256 of MANIFEST.tsv), it was read as OK, the phone is
-# the same model, the partition exists with exactly the image's size, and it is not mounted (do it from recovery).
+# the same model and the same phone (eMMC CID), the partition exists with exactly the image's size, and it is not mounted (do it from recovery).
 # You type the partition's name to confirm. After writing, it reads the partition back and compares.
 # Never: the partition table, the preloader, super, userdata (that is a job for a full firmware flash).
 set -euo pipefail
@@ -41,19 +41,27 @@ have=$(hk_prop ro.product.device)
 if [ -n "$want" ] && [ -n "$have" ] && [ "$want" != "$have" ]; then
 	die "backup dari '$want', phone ini '$have'"
 fi
-# The same phone, not just the same model: IMEI/calibration data belongs to one phone only.
-want=$(info_val serial_sha256)
-if [ -n "$want" ]; then
-	have=$(printf '%s' "$(hk_prop ro.serialno)" | sha256_stdin)
-	[ "$have" = "$want" ] || die "backup ini dari phone LAIN (nombor siri berbeza). Data IMEI tidak boleh dipindah antara phone."
-	ok "phone yang sama dengan backup"
+# The same phone, not just the same model: IMEI/calibration data belongs to one phone only. The eMMC's CID decides
+# when both the backup and the phone have it; else ro.serialno when both have a real one. A mismatch is never
+# overridden. When neither can be compared, it stops unless HAKIOS_SAME_PHONE=1 says you know it is the same phone.
+want_cid=$(info_val emmc_cid_sha256) have_cid=$(hk_cid_sha256)
+want_sn=$(info_val serial_sha256) have_sn=$(hk_serial_sha256)
+EMPTY_SHA=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 # sha256 of nothing: old backups
+[ "$want_sn" = "$EMPTY_SHA" ] && want_sn=""
+if [ -n "$want_cid" ] && [ -n "$have_cid" ]; then
+	[ "$have_cid" = "$want_cid" ] || die "backup ini dari phone LAIN (CID eMMC berbeza). Data IMEI tidak boleh dipindah antara phone."
+	ok "phone yang sama dengan backup (CID eMMC)"
+elif [ -n "$want_sn" ] && [ -n "$have_sn" ]; then
+	[ "$have_sn" = "$want_sn" ] || die "backup ini dari phone LAIN (nombor siri berbeza). Data IMEI tidak boleh dipindah antara phone."
+	ok "phone yang sama dengan backup (nombor siri)"
+elif [ "${HAKIOS_SAME_PHONE:-}" = 1 ]; then
+	warn "tidak dapat sahkan ini phone yang sama; diteruskan kerana HAKIOS_SAME_PHONE=1"
 else
-	warn "backup lama tanpa serial_sha256: tidak dapat sahkan ini phone yang sama"
+	die "tidak dapat sahkan ini phone yang sama dengan backup (tiada CID/nombor siri untuk dibandingkan). \
+Jika kau PASTI: HAKIOS_SAME_PHONE=1 $0 $DIR $NAME"
 fi
 
-byname=$(info_val byname)
-[ -n "$byname" ] || byname=/dev/block/by-name
-hk_safe_path "$byname" || die "byname tidak sah dalam device-info.txt"
+byname=$(hk_byname_for "${HAKIOS_BYNAME:-$(info_val byname)}" "$NAME") || die "partition $NAME tidak dijumpai pada phone"
 target=$(hk_root_sh "readlink -f $byname/$NAME 2>/dev/null" | head -n 1)
 hk_safe_path "$target" || die "partition $NAME tidak dijumpai pada phone"
 size=$(hk_root_sh "blockdev --getsize64 $target 2>/dev/null" | head -n 1)

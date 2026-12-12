@@ -24,7 +24,7 @@
     {
       "id": "root",
       "label": "root (xnusys/RAM disk) dijumpai",
-      "regex": "BSD root: |rooting from|emmc: .*APFS container (found|in)|mounted root"
+      "regex": "BSD root: |rooting from|emmc: .*APFS|mounted root"
     },
     {
       "id": "launchd",

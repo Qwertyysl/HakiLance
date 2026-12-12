@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Check a backup made by backup.sh, on the computer alone (no phone needed): every image is there, has the size
 # MANIFEST.tsv says, and the SHA-256 it was read with. Run it after copying the backup somewhere else, too.
+# Exit 1 when an image is missing or damaged, or a critical partition was never read; a non-critical partition
+# that was never read is only a warning.
 #
 #   tools/backup/verify.sh BACKUP-DIR
 set -euo pipefail
@@ -12,14 +14,17 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 DIR=$1
 [ -f "$DIR/MANIFEST.tsv" ] || die "$DIR/MANIFEST.tsv tiada: ini bukan folder backup"
 
-bad=0 n=0
+bad=0 n=0 good=0
 while IFS=$'\t' read -r name _src bytes sha status; do
 	[ "$name" = name ] && continue
 	n=$((n + 1))
 	f="$DIR/partitions/$name.img"
 	if [ "$status" = FAIL ] || [ "$sha" = - ]; then
-		warn "$name: tidak pernah berjaya dibaca ($status)"
-		bad=1
+		# never read: a hole in the backup, which backup.sh already reported. Only a critical one makes it unsafe.
+		case " $HK_CRITICAL " in
+		*" $name "*) warn "$name (kritikal): tidak pernah berjaya dibaca ($status)"; bad=1 ;;
+		*) warn "$name: tidak pernah berjaya dibaca ($status); bukan kritikal" ;;
+		esac
 		continue
 	fi
 	if [ ! -f "$f" ]; then
@@ -39,6 +44,7 @@ while IFS=$'\t' read -r name _src bytes sha status; do
 		continue
 	fi
 	[ "$status" = OK ] || warn "$name: utuh, tetapi dibaca semasa berubah ($status)"
+	good=$((good + 1))
 	printf '  %-22s ok\n' "$name" >&2
 done < "$DIR/MANIFEST.tsv"
 
@@ -47,4 +53,4 @@ if [ $bad = 1 ]; then
 	warn "backup TIDAK utuh"
 	exit 1
 fi
-ok "$n imej utuh"
+ok "$good imej utuh ($n baris dalam MANIFEST.tsv)"
