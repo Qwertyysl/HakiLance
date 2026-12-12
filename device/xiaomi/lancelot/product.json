@@ -1,0 +1,50 @@
+{
+  "codename": "lancelot",
+  "vendor": "xiaomi",
+  "title": "Redmi 9",
+  "product": "hakios_lancelot",
+  "status": "bring-up: blocked on a MediaTek platform in the HakiOS kernel",
+  "soc": "mt6768",
+  "soc_vendor": "mediatek",
+  "soc_family": "mt67xx",
+  "soc_name": "Helio G80",
+  "gpu": "Mali-G52 MC2",
+  "cpus": 8,
+  "cpu_clusters": [
+    { "cores": [0, 1, 2, 3, 4, 5], "type": "cortex-a55", "max_mhz": 1800 },
+    { "cores": [6, 7], "type": "cortex-a75", "max_mhz": 2000 }
+  ],
+  "ram_gb": [3, 4],
+  "framebuffer": "TODO: from the LK/UEFI log on the phone",
+  "display": {
+    "width": 1080,
+    "height": 2340
+  },
+  "default_defconfig": "phone_first",
+  "boot": {
+    "fastboot_product": "lancelot",
+    "bootloader": "mediatek-lk",
+    "header_version": 2,
+    "page": 2048,
+    "ab": false,
+    "dynamic_partitions": true
+  },
+  "bootargs": [
+    "cpus=1",
+    "gpu=0",
+    "launchd_unsecure_cache=1"
+  ],
+  "apple": {
+    "name": "iPhone 11",
+    "model": "iPhone12,1",
+    "system": "iOS",
+    "build": "24B119"
+  },
+  "verify_on_phone": [
+    "framebuffer",
+    "boot.header_version",
+    "boot.page",
+    "boot.dynamic_partitions",
+    "display"
+  ]
+}

@@ -1,0 +1,27 @@
+# This repository's own checks, on every push and pull request: the lancelot package is consistent and nothing of
+# Apple's or Xiaomi's is committed. Quick (under a minute).
+name: check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Package consistent, nothing of Apple's or the vendor's committed
+        run: python3 scripts/validate.py
+      - name: Scripts
+        run: |
+          bash -n scripts/*.sh
+          shellcheck scripts/*.sh
+          python3 -m py_compile scripts/*.py

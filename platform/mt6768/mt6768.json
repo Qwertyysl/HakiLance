@@ -1,0 +1,17 @@
+{
+  "_comment": "What a MediaTek platform in the HakiOS kernel has to know about MT6768. Every value marked verify comes from public sources and must be checked against the phone's own device tree (scripts/dump-lancelot.sh) before any code uses it.",
+  "soc": "mt6768",
+  "name": "MediaTek Helio G80 (MT6768)",
+  "arch": "armv8.2-a",
+  "interrupt_controller": { "type": "gic-v3", "gicd": "verify", "gicr": "verify" },
+  "timer": { "type": "arm,armv8-timer", "frequency_hz": 13000000, "status": "verify" },
+  "psci": { "method": "smc", "status": "verify" },
+  "uart": { "type": "mediatek,mt6577-uart", "base": "verify", "note": "8250-compatible: the first console for the kernel" },
+  "storage": { "type": "emmc", "controller": "mediatek,mt6768-mmc (msdc0)", "note": "eMMC, not UFS: HakiOS's UFS driver does not apply" },
+  "display": { "pipeline": "mediatek DISP (OVL/RDMA/DSI)", "first_step": "simple framebuffer left on by the bootloader" },
+  "gpu": { "type": "Mali-G52 MC2 (Bifrost)", "driver": "none in HakiOS; software rendering (gpu=0)" },
+  "pmic": { "type": "MT6358", "bus": "pwrap", "note": "not SPMI: buttons/battery drivers need new code" },
+  "boot_chain": [
+    "BootROM", "preloader", "LK (little kernel, fastboot)", "EFI provider: none yet (U-Boot or Mu-Silicium port needed)", "loader.efi", "XNU"
+  ]
+}

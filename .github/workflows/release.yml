@@ -1,0 +1,56 @@
+# A tag v* makes a GitHub release: the lancelot package, the scripts and loader.efi built against the kernel
+# commit named in the release, with checksums. Nothing of Apple's or Xiaomi's is in it: Darwin is made from your own
+# IPSW on your own machine.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+env:
+  KERNEL_REPOSITORY: ${{ vars.KERNEL_REPOSITORY || 'oosexgang/hakios-xnu-kernel' }}
+  KERNEL_REF: ${{ vars.KERNEL_REF || '' }}
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: phone
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ env.KERNEL_REPOSITORY }}
+          ref: ${{ env.KERNEL_REF }}
+          path: kernel
+      - name: Tools
+        run: sudo apt-get update -q && sudo apt-get install -y -q clang lld
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Package checks
+        working-directory: phone
+        run: python3 scripts/validate.py
+      - name: UEFI loader
+        working-directory: kernel
+        run: arch/arm64/boot/build.sh
+      - name: Release files
+        run: |
+          name="hakios-lancelot-${GITHUB_REF_NAME}"
+          mkdir -p "dist/$name"
+          cp kernel/arch/arm64/boot/loader.efi "dist/$name/"
+          cp -r phone/device phone/platform phone/scripts phone/docs phone/README.md "dist/$name/"
+          echo "$KERNEL_REPOSITORY @ $(cd kernel && git rev-parse HEAD)" > "dist/$name/KERNEL"
+          (cd dist && zip -qr "$name.zip" "$name" && sha256sum "$name.zip" > SHA256SUMS)
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --title "HakiOS lancelot $GITHUB_REF_NAME" \
+            --notes "Built against $(cat dist/*/KERNEL). Bring-up stage: see docs/ROADMAP.md. Nothing here boots iOS on lancelot yet." \
+            --prerelease
