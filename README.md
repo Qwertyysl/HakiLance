@@ -11,6 +11,8 @@ MediaTek projek [HakiOS](https://github.com/oosexgang/hakios-xnu-kernel) (branch
 
 ## Mula di sini (Windows: dalam Git Bash)
 
+0. [docs/SETUP.md](docs/SETUP.md): `tools\setup\setup.ps1` (PowerShell) kemudian `tools/setup/setup.sh` memasang dan
+   memuat turun semua yang diperlukan (Git Bash, Python, adb/fastboot, pemacu USB, Magisk) ke `deps/`.
 1. [docs/BACKUP.md](docs/BACKUP.md): langkah demi langkah, dari unlock bootloader hingga backup disahkan di dua tempat.
 2. `tools/diag/preflight.sh`: mesti tiada FAIL.
 3. Bila ada masalah: `tools/doctor/doctor.sh` ([docs/DOCTOR.md](docs/DOCTOR.md)).
@@ -20,6 +22,7 @@ MediaTek projek [HakiOS](https://github.com/oosexgang/hakios-xnu-kernel) (branch
 
 | Alat | Tulis ke phone? | Apa |
 | --- | --- | --- |
+| `tools/setup/setup.ps1`, `setup.sh` | Tidak | Semak dan pasang keperluan komputer; muat turun ke `deps/` |
 | `tools/backup/backup.sh` | Tidak | Setiap partition bernama, kawasan preloader (`emmc_boot0/1`) dan kedua-dua salinan GPT; setiap imej dibandingkan dengan SHA-256 yang dikira phone; partition yang berubah semasa dibaca dikesan (LIVE) |
 | `tools/backup/verify.sh` | Tidak | Sahkan folder backup (atau salinannya) tanpa phone |
 | `tools/backup/restore.sh` | **Ya, satu partition** | Selepas memeriksa imej, phone yang sama, saiz, mount; menyimpan keadaan semasa dahulu; anda taip nama partition |

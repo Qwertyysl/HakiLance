@@ -169,11 +169,7 @@ backup_img() { # name -> BIMG set to its image when that image is intact (not in
 
 # ---- which state ------------------------------------------------------------------------------------------------------
 hk_find_adb
-FASTBOOT=${FASTBOOT:-}
-if [ -z "$FASTBOOT" ]; then
-	if command -v fastboot >/dev/null 2>&1; then FASTBOOT=fastboot
-	elif command -v fastboot.exe >/dev/null 2>&1; then FASTBOOT=fastboot.exe; fi
-fi
+hk_find_fastboot
 fb() {
 	if [ -n "$HK_SERIAL" ]; then
 		MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "$FASTBOOT" -s "$HK_SERIAL" "$@"

@@ -34,3 +34,36 @@ jobs:
         run: bash tests/test-diag-tools.sh
       - name: doctor in every phone state (fake phone)
         run: bash tests/test-doctor.sh
+      - name: setup.sh (local stand-ins for the downloads)
+        run: bash tests/test-setup.sh
+      - name: setup.ps1 parses and its check runs
+        shell: pwsh
+        run: |
+          $e = $null; $t = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD/tools/setup/setup.ps1", [ref]$t, [ref]$e)
+          if ($e) { $e | ForEach-Object { $_.ToString() }; exit 1 }
+          & ./tools/setup/setup.ps1 -Check
+          if ($LASTEXITCODE -gt 1) { exit 1 }
+          exit 0
+  windows:
+    # the same bash tools in Git Bash on a real Windows machine (python.org Python, adb.exe paths)
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: analyze.py and redact.py
+        run: python -m unittest -v tests/test_diag.py
+      - name: setup.ps1 check (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools\setup\setup.ps1 -Check
+          if ($LASTEXITCODE -gt 1) { exit 1 }
+          exit 0
+      - name: setup.sh downloads the real platform-tools
+        run: tools/setup/setup.sh --yes && test -f deps/platform-tools/adb.exe && deps/platform-tools/adb.exe version

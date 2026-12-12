@@ -35,46 +35,39 @@ ini sudah menghalang `backup/` daripada di-commit, dan CI (`tools/validate.py`) 
 
 ---
 
-## Langkah 2: Pasang alat pada komputer (Windows)
+## Langkah 2: Pasang alat pada komputer
 
-Semua alat dalam repo ini ialah skrip bash. Di Windows ia dijalankan dalam **Git Bash** (datang bersama Git for
-Windows), dengan `adb.exe` dan `fastboot.exe` Windows yang biasa.
+Semua yang perlu dipasang atau dimuat turun (Git Bash, Python, adb/fastboot, pemacu USB, Magisk) diuruskan oleh
+skrip persediaan: ikut **[SETUP.md](SETUP.md)**. Ringkasnya, di Windows:
 
-1. **Git for Windows**: muat turun dari git-scm.com, pasang dengan pilihan lalai. Ini memberi *Git Bash*.
-2. **Python 3**: muat turun dari python.org (3.8 atau lebih baru). Semasa memasang, **tanda "Add python.exe to
-   PATH"**. Jangan guna versi Microsoft Store.
-3. **Android SDK Platform-Tools**: muat turun *SDK Platform-Tools for Windows* dari laman Android Developers.
-   Extract ke `C:\platform-tools`. Tambah folder itu ke PATH: *Start → "Edit the system environment variables" →
-   Environment Variables → Path → Edit → New → `C:\platform-tools`*.
-4. **Pemacu USB**: pasang *Google USB Driver* (atau pemacu Xiaomi). Tanpanya `adb devices` atau `fastboot devices`
-   kosong walaupun kabel bersambung.
-5. Tutup dan buka semula Git Bash (supaya PATH baru dibaca), kemudian semak:
-   ```sh
-   adb version
-   fastboot --version
-   python --version        # 3.8 atau lebih baru
+1. Muat turun repo ini (GitHub: *Code → Download ZIP*), extract ke `C:\hakios-lancelot`.
+2. PowerShell:
+   ```powershell
+   cd C:\hakios-lancelot
+   powershell -ExecutionPolicy Bypass -File tools\setup\setup.ps1
    ```
+3. Git Bash (dalam folder repo):
+   ```sh
+   tools/setup/setup.sh --magisk
+   ```
+   Mesti berakhir dengan `Semua yang wajib ada`.
 
-`dtc` (device tree compiler) tidak ada untuk Windows dengan mudah: itu tidak mengapa. `collect.sh` tetap menyimpan
-device tree dalam bentuk binari (`fdt.dtb`), dan ia boleh ditukar ke teks kemudian di mana-mana mesin Linux.
+Linux/macOS: `tools/setup/setup.sh --magisk` sahaja.
 
-Linux atau macOS juga boleh. Linux: `sudo apt install adb fastboot python3 git device-tree-compiler`. macOS:
-`brew install android-platform-tools python git dtc`. WSL juga disokong dengan `adb.exe` Windows.
-
-**Semua arahan dalam dokumen ini ditaip dalam Git Bash**, bukan Command Prompt atau PowerShell.
+**Semua arahan seterusnya dalam dokumen ini ditaip dalam Git Bash**, dalam folder repo, bukan Command Prompt atau
+PowerShell.
 
 ---
 
-## Langkah 3: Dapatkan repo ini
+## Langkah 3: Pastikan phone dikesan
 
-Dalam Git Bash:
+Hidupkan *Developer options* (Settings → About phone → ketik *MIUI version* 7 kali), kemudian *Additional settings →
+Developer options → USB debugging*. Sambung kabel dan dalam Git Bash:
 ```sh
-cd ~
-git clone https://github.com/<akaun-kau>/hakios-lancelot.git
-cd hakios-lancelot
+adb devices
 ```
-Repo ini memaksa hujung baris LF (`.gitattributes`). Jika satu skrip pernah gagal dengan `$'\r': command not found`,
-fail itu disimpan dengan CRLF: padam folder `hakios-lancelot` dan clone semula.
+Phone menunjukkan dialog *Allow USB debugging?*: tanda *Always allow* dan tekan *Allow*. `adb devices` mesti
+menunjukkan satu baris `... device`. Kosong? Pemacu USB: [SETUP.md](SETUP.md), "Pemacu USB".
 
 ---
 
@@ -100,8 +93,9 @@ Port lancelot memerlukan root (untuk membaca partition dan log), dan imej `boot`
    (lancelot)* dan rantau kau (Global/EEA/India...). Fail `.tgz`, ~3-4 GB. Simpan fail ini bersama backup: inilah
    jalan pulang terakhir (MiFlash) jika semuanya gagal.
 2. Extract, ambil `images/boot.img`. Salin ke phone.
-3. Pasang aplikasi **Magisk** (dari GitHub rasmi topjohnwu/Magisk). *Install → Select and Patch a File →*
-   pilih `boot.img`. Hasilnya `magisk_patched-XXXX.img` dalam Download.
+3. Pasang aplikasi **Magisk**: `tools/setup/setup.sh --magisk` sudah memuat turunnya dari GitHub rasmi
+   (topjohnwu/Magisk) ke `deps/downloads/`. Dengan USB debugging hidup: `adb install deps/downloads/Magisk-v*.apk`.
+   Dalam Magisk: *Install → Select and Patch a File →* pilih `boot.img`. Hasilnya `magisk_patched-XXXX.img` dalam Download.
 4. Salin `magisk_patched-XXXX.img` ke komputer. Simpan **dua-dua** `boot.img` asal dan yang di-patch.
 5. Phone ke FASTBOOT (Volume Bawah + Power), kemudian:
    ```sh

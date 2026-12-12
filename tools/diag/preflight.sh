@@ -36,19 +36,20 @@ if (hk_find_python) >/dev/null 2>&1; then
 	hk_find_python
 	row PASS "komputer: python" "${HK_PY[*]} ($("${HK_PY[@]}" --version 2>&1 | tr -d '\r'))"
 else
-	row FAIL "komputer: python" "Python 3.8+ tiada (docs/BACKUP.md, langkah 2)"
+	row FAIL "komputer: python" "Python 3.8+ tiada (Windows: tools/setup/setup.ps1; docs/BACKUP.md, langkah 2)"
 fi
-for t in fastboot dtc; do
-	if command -v "$t" >/dev/null 2>&1 || command -v "$t.exe" >/dev/null 2>&1; then
-		row PASS "komputer: $t" "ada"
-	elif [ "$t" = dtc ]; then
-		row WARN "komputer: $t" "tiada: device tree tidak akan ditukar ke teks (apt install device-tree-compiler)"
-	else
-		row FAIL "komputer: $t" "tiada (docs/BACKUP.md, langkah 2)"
-	fi
-done
-hk_find_adb
-row PASS "komputer: adb" "$ADB ($("$ADB" version 2>/dev/null | head -n 1 | tr -d '\r'))"
+hk_find_fastboot
+if [ -n "$FASTBOOT" ]; then row PASS "komputer: fastboot" "$FASTBOOT"
+else row FAIL "komputer: fastboot" "tiada: jalankan tools/setup/setup.sh"; fi
+if command -v dtc >/dev/null 2>&1 || command -v dtc.exe >/dev/null 2>&1; then row PASS "komputer: dtc" "ada"
+else row WARN "komputer: dtc" "tiada: device tree disimpan sebagai binari sahaja (tidak mengapa; tools/setup/setup.sh)"; fi
+if ( hk_find_adb ) >/dev/null 2>&1; then
+	hk_find_adb
+	row PASS "komputer: adb" "$ADB ($("$ADB" version 2>/dev/null | head -n 1 | tr -d '\r'))"
+else
+	row FAIL "komputer: adb" "tiada: jalankan tools/setup/setup.sh"
+	exit 1
+fi
 
 # ---- the phone ----------------------------------------------------------------------------------------------------
 ( hk_pick_device ) 2>/dev/null || { row FAIL "phone" "tidak bersambung dalam Android/recovery (adb devices)"; exit 1; }
@@ -76,7 +77,7 @@ if [ -z "$slot" ]; then row PASS "partition boot" "A-only (satu 'boot'), seperti
 else row WARN "partition boot" "ada slot ($slot): skrip port lancelot anggap A-only"; fi
 
 if hk_find_root; then row PASS "root" "$HK_ROOT_MODE"
-else row FAIL "root" "tiada: pasang Magisk, benarkan Shell (docs/BACKUP.md, langkah 4)"; fi
+else row FAIL "root" "tiada: pasang Magisk, benarkan Shell (docs/BACKUP.md, langkah 5-6)"; fi
 
 battery=$(hk_sh 'cat /sys/class/power_supply/battery/capacity 2>/dev/null' | head -n 1)
 case $battery in

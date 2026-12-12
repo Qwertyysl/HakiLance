@@ -18,6 +18,9 @@ identity.bin
 /phone.dts
 /dts-android/
 
+# what tools/setup downloads (platform-tools, USB driver, Magisk)
+/deps/
+
 # build output
 /build/
 *.payload

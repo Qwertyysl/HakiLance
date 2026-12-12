@@ -16,7 +16,7 @@ DEV = ROOT / "device/xiaomi/lancelot"
 REQUIRED = ["codename", "vendor", "title", "product", "soc", "gpu", "cpus", "display", "default_defconfig", "boot",
             "bootargs", "apple"]
 FORBIDDEN = re.compile(r"\.(ipsw|im4p|dtb|dtbo|apfs|dmg|img|bin|fd|mbn|elf|tar\.gz)$|(^|/)phone\.dts$"
-                       r"|^(firmware|backup|diag|logs)/|(^|/)(MANIFEST\.tsv|SHA256SUMS|device-info\.txt)$", re.I)
+                       r"|^(firmware|backup|diag|logs|deps)/|\.(apk|exe|zip)$|(^|/)(MANIFEST\.tsv|SHA256SUMS|device-info\.txt)$", re.I)
 
 errors = []
 

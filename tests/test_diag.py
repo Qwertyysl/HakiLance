@@ -1,6 +1,7 @@
 """tools/diag/analyze.py and redact.py, against the sample logs in tests/logs (made up, not from a phone)."""
 import importlib.util
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -168,7 +169,7 @@ class Redact(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             log = pathlib.Path(d) / "x.log"
             log.write_bytes(b"mtkloader: start \xff\xfe caf\xc3\xa9\npanic(cpu 0 caller 0x1): boom\n")
-            env = {"PATH": "/usr/bin:/bin", "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0", "LC_ALL": "C"}
+            env = dict(os.environ, PYTHONIOENCODING="cp1252", PYTHONUTF8="0", LC_ALL="C")
             for args in ([str(log)], ["--json", str(log)]):
                 p = subprocess.run([sys.executable, "-X", "utf8=0", str(ROOT / "tools/diag/analyze.py")] + args,
                                    capture_output=True, env=env)

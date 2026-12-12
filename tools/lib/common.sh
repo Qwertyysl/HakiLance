@@ -26,16 +26,38 @@ ok()   { printf '[ok] %s\n' "$*" >&2; }
 warn() { printf '[!] %s\n' "$*" >&2; }
 die()  { printf '[x] %s\n' "$*" >&2; exit 1; }
 
+# The repository, and deps/: where tools/setup/setup.sh (or setup.ps1) puts what it downloads (never committed).
+HK_REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+HK_DEPS=${HAKIOS_DEPS:-$HK_REPO/deps}
+
+# A platform-tools program (adb, fastboot): the copy setup downloaded into deps/platform-tools first, then the PATH.
+# Under WSL the Windows copy (.exe) is the one that sees USB.
+hk_find_tool() { # name -> prints the command, or fails
+	local n=$1 c pt="$HK_DEPS/platform-tools" cands
+	case $HK_HOST in
+	gitbash) cands=("$pt/$n.exe") ;;
+	wsl) cands=("$pt/$n.exe" "$pt/$n") ;;
+	*) cands=("$pt/$n") ;;
+	esac
+	for c in "${cands[@]}"; do
+		[ -f "$c" ] && [ -x "$c" ] && { printf '%s' "$c"; return 0; }
+	done
+	for c in "$n" "$n.exe"; do
+		command -v "$c" >/dev/null 2>&1 && { printf '%s' "$c"; return 0; }
+	done
+	return 1
+}
+
 hk_find_adb() {
 	if [ -n "${ADB:-}" ]; then
 		command -v "$ADB" >/dev/null 2>&1 || die "ADB=$ADB tidak dijumpai"
-	elif command -v adb >/dev/null 2>&1; then
-		ADB=adb
-	elif command -v adb.exe >/dev/null 2>&1; then
-		ADB=adb.exe
 	else
-		die "adb tidak dijumpai. Pasang Android platform-tools (docs/BACKUP.md, langkah 2)."
+		ADB=$(hk_find_tool adb) || die "adb tidak dijumpai. Jalankan tools/setup/setup.sh (ia memuat turunnya)."
 	fi
+}
+# FASTBOOT is set the same way (doctor, preflight); empty when there is none.
+hk_find_fastboot() {
+	[ -n "${FASTBOOT:-}" ] || FASTBOOT=$(hk_find_tool fastboot) || FASTBOOT=""
 }
 
 # adb, aimed at the chosen phone once one is chosen. MSYS_NO_PATHCONV: Git Bash must not turn the phone's paths
@@ -130,7 +152,7 @@ hk_find_root() {
 
 hk_require_root() {
 	hk_find_root || die "Tiada root. Pasang Magisk dan benarkan 'Shell' dalam Magisk (dialog muncul di phone \
-semasa skrip cuba su). Lihat docs/BACKUP.md, langkah 4."
+semasa skrip cuba su). Lihat docs/BACKUP.md, langkah 5-6."
 	info "root: $HK_ROOT_MODE"
 }
 
