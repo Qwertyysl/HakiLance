@@ -1,5 +1,5 @@
-# This repository's own checks, on every push and pull request: the lancelot package is consistent and nothing of
-# Apple's or Xiaomi's is committed. Quick (under a minute).
+# On every push and pull request: the package is consistent, nothing of Apple's / Xiaomi's / a backup is committed,
+# the scripts pass shellcheck, and the backup and diagnosis tools pass their tests against a fake phone.
 name: check
 
 on:
@@ -12,16 +12,23 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Package consistent, nothing of Apple's or the vendor's committed
-        run: python3 scripts/validate.py
-      - name: Scripts
-        run: |
-          bash -n scripts/*.sh
-          shellcheck scripts/*.sh
-          python3 -m py_compile scripts/*.py
+      - name: Tools
+        run: sudo apt-get update -q && sudo apt-get install -y -q shellcheck
+      - name: Package consistent, no vendor/Apple/backup files committed
+        run: python3 tools/validate.py
+      - name: shellcheck
+        run: shellcheck tools/*/*.sh tests/*.sh tests/fakephone/adb tests/fakephone/bin/*
+      - name: Python compiles
+        run: python3 -m py_compile tools/*.py tools/diag/*.py tests/*.py
+      - name: analyze.py and redact.py
+        run: python3 -m unittest -v tests/test_diag.py
+      - name: backup, verify, restore (fake phone)
+        run: bash tests/test-backup.sh
+      - name: preflight, collect (fake phone)
+        run: bash tests/test-diag-tools.sh

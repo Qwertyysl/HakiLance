@@ -1,0 +1,2 @@
+#!/bin/sh
+if [ -n "${FAKE_IN_SU:-}" ]; then echo 0; else echo 2000; fi

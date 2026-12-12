@@ -1,0 +1,10 @@
+== mtkloader: Darwin/XNU on lancelot (MT6769T, family MT6768) ==
+boot-args: cpus=4 emmc_root=1 gpu=1
+Darwin Kernel Version 22.5.0: xnu-8796.121.2~1/RELEASE_ARM64
+board: lancelot (Redmi 9, mt6768): features listed
+psci: core 1 on
+emmc: found APFS container in xnusys
+launchd started
+backboardd up
+SpringBoard launched
+watchdog: back to Android in 45 s

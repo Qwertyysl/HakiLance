@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Pull the values platform/mt6768/mt6768.json marks `verify` out of a dump made by dump-lancelot.sh.
+"""Pull the values platform/mt6768/mt6768.json marks `verify` out of a folder made by tools/diag/collect.sh.
 
-    scripts/summarize-dump.py dump/
+    tools/diag/summarize-dt.py diag/<folder>
 
 Prints Markdown. Reads phone.dts (the live device tree as source), cpuinfo.txt, meminfo.txt and cmdline.txt;
 whatever is missing is said, not guessed.

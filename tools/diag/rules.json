@@ -1,0 +1,149 @@
+{
+  "_comment": "Known log patterns of a HakiOS run on MediaTek (mtkloader -> XNU -> iOS user space). Each rule: what it usually means and what to try. Heuristics, not proof: analyze.py prints the matching lines so a person can judge. Add a rule whenever a problem is understood (docs/DIAG.md, 'Menambah peraturan').",
+  "stages": [
+    {"id": "loader",      "label": "mtkloader mula",              "regex": "== mtkloader|mtkloader:"},
+    {"id": "xnu",         "label": "XNU mula",                    "regex": "Darwin Kernel Version|xnu-\\d+|Kernel UUID|vm_page_bootstrap"},
+    {"id": "board",       "label": "board dikenali",              "regex": "board: \\w+ \\("},
+    {"id": "smp",         "label": "core lain dihidupkan (PSCI)", "regex": "psci: (core|cpu) \\d+.*(on|up|started)|cpu\\d+ (up|started)"},
+    {"id": "root",        "label": "root (xnusys/RAM disk) dijumpai", "regex": "BSD root: |rooting from|emmc: .*APFS|root device"},
+    {"id": "launchd",     "label": "launchd",                     "regex": "launchd"},
+    {"id": "backboardd",  "label": "backboardd",                  "regex": "backboardd"},
+    {"id": "springboard", "label": "SpringBoard",                 "regex": "SpringBoard"},
+    {"id": "return",      "label": "kembali ke Android",          "regex": "XNU returned to mtkloader|watchdog: back to Android|XNU ran until the watchdog reset"}
+  ],
+  "rules": [
+    {
+      "id": "panic",
+      "severity": "critical",
+      "regex": "panic\\(|^panic: |--- panic buffer ---|Kernel panic",
+      "meaning": "Kernel XNU panic. Baris selepas 'panic' (alamat PC/LR, backtrace) menunjukkan di mana.",
+      "fix": "Lihat bahagian Panic di bawah. Ulang dengan cpus=1 dan semua ciri lain off (gpu/metal/wifi=0); kalau hilang, hidupkan satu demi satu untuk cari pemandu yang menyebabkannya."
+    },
+    {
+      "id": "early_exception",
+      "severity": "critical",
+      "regex": "\\(early exception\\)|Data Abort|Instruction Abort|Kernel trap at|ESR(_EL1)?[ :=]+0x",
+      "meaning": "Pengecualian CPU awal: akses alamat yang tidak dipetakan atau tidak sah (selalunya peta memori atau alamat peranti salah).",
+      "fix": "Bandingkan FAR/ESR dengan /proc/iomem (diag) dan peta memori dalam mtkloader (XNU_MEM_SIZE, tetingkap DRAM 0xc0000000). Varian RAM 3 GB perlukan tetingkap berbeza."
+    },
+    {
+      "id": "watchdog_hang",
+      "severity": "high",
+      "regex": "XNU ran until the watchdog reset",
+      "meaning": "XNU tergantung (tiada panic, tiada pulangan) sehingga watchdog reset phone.",
+      "fix": "Lihat 'Peringkat terakhir' di atas: masalah ada di antara peringkat itu dan yang seterusnya. Tambah XNU_SECS atau gunakan cpus=1 untuk asingkan."
+    },
+    {
+      "id": "software_reset",
+      "severity": "high",
+      "regex": "watchdog did not fire: software reset",
+      "meaning": "Watchdog tidak berfungsi; loader terpaksa reset sendiri.",
+      "fix": "Semak sokongan watchdog MT6768 dalam mtkloader (alamat TOPRGU). Log mungkin tidak lengkap."
+    },
+    {
+      "id": "board_unknown",
+      "severity": "critical",
+      "regex": "not one of the \\d+ this kernel knows|unknown board|darwin-board.*(missing|unknown)",
+      "meaning": "Kernel tidak kenal nama board yang diberi loader.",
+      "fix": "Pastikan mtkloader menulis darwin-board = \"lancelot\" dan kernel dibina dengan pakej lancelot."
+    },
+    {
+      "id": "psci_fail",
+      "severity": "high",
+      "regex": "psci: .*(fail|denied|error|-[0-9]+\\b)|CPU\\d+: failed to (come online|boot)",
+      "meaning": "Core tambahan tidak hidup melalui PSCI.",
+      "fix": "Jalankan dengan cpus=1 dahulu. Semak penomboran MPIDR (core-shift) untuk MT6768: 6x A55 (cpu0-5) + 2x A75 (cpu6-7)."
+    },
+    {
+      "id": "emmc_no_gpt",
+      "severity": "critical",
+      "regex": "emmc: no GPT",
+      "meaning": "Kernel tidak dapat membaca jadual partition eMMC.",
+      "fix": "Semak pemandu MSDC0 (redwood_emmc.c) dan bahawa GPT phone utuh (bandingkan dengan backup gpt_head)."
+    },
+    {
+      "id": "emmc_no_apfs",
+      "severity": "critical",
+      "regex": "emmc: no APFS container|emmc: no xnusys|xnusys not there",
+      "meaning": "Partition xnusys tiada, kosong atau bukan imej sistem iOS.",
+      "fix": "Pastikan xnusys wujud (preflight), kemudian tulis semula imej sistem dan semak SHA-256 nya."
+    },
+    {
+      "id": "emmc_errors",
+      "severity": "high",
+      "regex": "emmc: \\d+ reads, \\d+ MB, [1-9]\\d* errors|emmc: block \\d+, \\d+ bytes: .*(error|timeout|fail)",
+      "meaning": "Ralat bacaan eMMC semasa XNU berjalan.",
+      "fix": "Ulang. Kalau berterusan, kurangkan kelajuan MSDC atau guna RAM disk (rd=md0) untuk asingkan."
+    },
+    {
+      "id": "root_wait",
+      "severity": "critical",
+      "regex": "Waiting on <dict ID|still waiting for root device|Can't mount root",
+      "meaning": "XNU tidak menemui sistem fail root.",
+      "fix": "Semak boot-args: emmc_root=1 untuk xnusys, atau rd=md0 untuk RAM disk; dan bahawa imej root ada."
+    },
+    {
+      "id": "dyld_fail",
+      "severity": "high",
+      "regex": "dyld.*(Library not loaded|image not found|missing symbol)|dyld_shared_cache.*(fail|missing)",
+      "meaning": "Imej sistem iOS tidak lengkap atau pustaka tiada.",
+      "fix": "Bina semula imej sistem dari IPSW yang sama dan tulis semula xnusys."
+    },
+    {
+      "id": "launchd_died",
+      "severity": "high",
+      "regex": "launchd.*(exited|crashed|abort)|initproc exited|Assertion failed",
+      "meaning": "launchd (proses pertama) mati.",
+      "fix": "Biasanya pemandu kernel atau shim userland. Bandingkan dengan larian terakhir yang sampai SpringBoard."
+    },
+    {
+      "id": "springboard_died",
+      "severity": "medium",
+      "regex": "SpringBoard.*(crash|exited|terminated|respring)|backboardd.*(crash|exited)",
+      "meaning": "Antara muka (SpringBoard/backboardd) mati atau respring.",
+      "fix": "Cuba gpu=0 metal=0 (render perisian). Kalau stabil, masalah di laluan GPU/Metal."
+    },
+    {
+      "id": "memory_pressure",
+      "severity": "medium",
+      "regex": "jetsam|memorystatus.*kill|zone .* exhausted|out of memory|vm_page_grab.*fail",
+      "meaning": "Kekurangan memori (lancelot hanya 3-4 GB).",
+      "fix": "Kurangkan apa yang dilancarkan, saiz RAM disk, atau skala paparan (fbscale)."
+    },
+    {
+      "id": "codesign",
+      "severity": "medium",
+      "regex": "AMFI|code signature (invalid|not valid)|CODESIGNING|Killed: 9",
+      "meaning": "Penandatanganan kod menghalang program.",
+      "fix": "Semak bahawa pengganti AMFI aktif dan binari tambahan ditandatangani ad-hoc."
+    },
+    {
+      "id": "mali_fail",
+      "severity": "medium",
+      "regex": "mali: .*(timeout|fault|failed|not powered)|GPU fault|job .* failed",
+      "meaning": "GPU Mali-G52 gagal (kuasa, job atau MMU).",
+      "fix": "Jalankan dengan gpu=0 metal=0. Kemudian mali=1 sahaja untuk lihat langkah mana (step N of 6) berhenti."
+    },
+    {
+      "id": "touch_fail",
+      "severity": "medium",
+      "regex": "fts: .*(fail|timeout|no answer|0xff|not found)",
+      "meaning": "Pengawal sentuh FocalTech FT8719P tidak menjawab.",
+      "fix": "Firmware FTS mesti dimuat semula setiap reset (PRAM). Semak rel kuasa dan pin reset dalam fts.h."
+    },
+    {
+      "id": "scp_watchdog",
+      "severity": "low",
+      "regex": "scp: .*watchdog fired",
+      "meaning": "Hab sensor SCP berhenti (pecutan/putaran skrin).",
+      "fix": "Tidak menghalang boot. Matikan sensor (scp_step=0) semasa menyiasat masalah lain."
+    },
+    {
+      "id": "wifi_fail",
+      "severity": "low",
+      "regex": "wifid.*(refus|fail)|DHCP.*(fail|timeout)|connsys.*(fail|timeout)",
+      "meaning": "Wi-Fi (CONNSYS MT6631) tidak bersambung.",
+      "fix": "Tidak menghalang boot. Pastikan firmware CONNSYS disalin dari phone sendiri."
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+== mtkloader: Darwin/XNU on lancelot ==
+Darwin Kernel Version 22.5.0
+board: lancelot (Redmi 9, mt6768): no features listed
+emmc: found APFS container
+launchd started
+mali: step 3 of 6: job timeout
+=== mtkloader: XNU ran until the watchdog reset ===

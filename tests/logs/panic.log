@@ -1,0 +1,6 @@
+== mtkloader: Darwin/XNU on lancelot ==
+Darwin Kernel Version 22.5.0: xnu-8796.121.2
+board: lancelot (Redmi 9, mt6768): no features listed
+panic(cpu 0 caller 0xfffffff007a1b2c4): Kernel data abort. at pc 0xfffffff007a1b2c4, lr 0xfffffff007a1b100
+Debugger message: panic
+=== XNU returned to mtkloader: reason panic

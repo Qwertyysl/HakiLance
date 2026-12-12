@@ -1,0 +1,11 @@
+#!/bin/sh
+dev=${FAKE_DEVICE:-lancelot}
+case ${1:-} in
+'') printf '[ro.product.device]: [%s]\n[ro.serialno]: [ABCDEF1234]\n[persist.radio.imei]: [861234567890123]\n' "$dev" ;;
+ro.product.device) echo "$dev" ;;
+ro.product.model) echo "Redmi 9" ;;
+ro.boot.flash.locked) echo 0 ;;
+ro.boot.verifiedbootstate) echo orange ;;
+ro.build.fingerprint) echo "Redmi/lancelot_global/lancelot:11/RP1A.200720.011/V12.5.4.0.RJCMIXM:user/release-keys" ;;
+*) echo "" ;;
+esac

@@ -1,0 +1,3 @@
+== mtkloader: Darwin/XNU on lancelot ==
+Darwin Kernel Version 22.5.0
+board: merlinx is not one of the 3 this kernel knows

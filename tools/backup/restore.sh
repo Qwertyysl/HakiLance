@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Write ONE partition back from a backup made by backup.sh. This WRITES to the phone: read docs/BACKUP.md,
+# "Memulihkan", first. Prefer `fastboot flash boot boot.img` for boot; use this for what fastboot will not take
+# (nvram, nvdata, nvcfg, persist, protect1/2, proinfo).
+#
+#   tools/backup/restore.sh BACKUP-DIR PARTITION
+#
+# Before writing it checks: the image is intact (size and SHA-256 of MANIFEST.tsv), it was read as OK, the phone is
+# the same model, the partition exists with exactly the image's size, and it is not mounted (do it from recovery).
+# You type the partition's name to confirm. After writing, it reads the partition back and compares.
+# Never: the partition table, the preloader, super, userdata (that is a job for a full firmware flash).
+set -euo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=../lib/common.sh
+. "$HERE/../lib/common.sh"
+
+[ $# -eq 2 ] || die "guna: $0 BACKUP-DIR PARTITION"
+DIR=$1 NAME=$2
+hk_safe_name "$NAME" || die "nama partition tidak sah: $NAME"
+case $NAME in
+gpt_head | gpt_tail | emmc_boot0 | emmc_boot1 | preloader* | super | userdata)
+	die "$NAME tidak dipulihkan dengan skrip ini (risiko brick). Lihat docs/BACKUP.md, 'Memulihkan'." ;;
+esac
+[ -f "$DIR/MANIFEST.tsv" ] || die "$DIR bukan folder backup"
+line=$(awk -F'\t' -v n="$NAME" 'NR > 1 && $1 == n' "$DIR/MANIFEST.tsv")
+[ -n "$line" ] || die "$NAME tiada dalam $DIR/MANIFEST.tsv"
+IFS=$'\t' read -r _ _ bytes sha status <<< "$line"
+[ "$status" = OK ] || die "$NAME dalam backup berstatus $status, bukan OK: tidak akan ditulis"
+IMG="$DIR/partitions/$NAME.img"
+[ -f "$IMG" ] || die "$IMG tiada"
+[ "$(host_size "$IMG")" = "$bytes" ] || die "$IMG: saiz salah"
+[ "$(host_sha256 "$IMG")" = "$sha" ] || die "$IMG: SHA-256 salah, imej rosak"
+ok "imej utuh: $NAME, $(human "$bytes")"
+
+hk_find_adb
+hk_pick_device
+hk_require_root
+want=$(awk -F= '$1 == "ro.product.device" { print $2 }' "$DIR/device-info.txt" 2>/dev/null || true)
+have=$(hk_prop ro.product.device)
+if [ -n "$want" ] && [ -n "$have" ] && [ "$want" != "$have" ]; then
+	die "backup dari '$want', phone ini '$have'"
+fi
+byname=$(awk -F= '$1 == "byname" { print $2 }' "$DIR/device-info.txt" 2>/dev/null || true)
+[ -n "$byname" ] || byname=/dev/block/by-name
+hk_safe_path "$byname" || die "byname tidak sah dalam device-info.txt"
+target=$(hk_root_sh "readlink -f $byname/$NAME 2>/dev/null" | head -n 1)
+hk_safe_path "$target" || die "partition $NAME tidak dijumpai pada phone"
+size=$(hk_root_sh "blockdev --getsize64 $target 2>/dev/null" | head -n 1)
+[ "$size" = "$bytes" ] || die "$NAME pada phone $size bait, imej $bytes bait: tidak sepadan"
+if hk_root_sh "cat /proc/mounts 2>/dev/null" | awk '{ print $1 }' | grep -qxF "$target"; then
+	die "$target sedang di-mount. Boot ke recovery (TWRP/OrangeFox) dan cuba lagi."
+fi
+if hk_root_sh "cat /proc/mounts 2>/dev/null" | awk '{ print $1 }' | grep -qxF "$byname/$NAME"; then
+	die "$NAME sedang di-mount. Boot ke recovery dan cuba lagi."
+fi
+
+current=$(hk_root_sh "sha256sum $target" | awk '{ print $1 }')
+if [ "$current" = "$sha" ]; then
+	ok "$NAME pada phone sudah sama dengan backup: tiada apa ditulis"
+	exit 0
+fi
+
+printf '\nAKAN MENULIS %s (%s) ke %s pada phone %s.\n' "$IMG" "$(human "$bytes")" "$target" "$HK_SERIAL" >&2
+printf 'Taip nama partition (%s) untuk teruskan, apa-apa lain untuk batal: ' "$NAME" >&2
+read -r answer
+[ "$answer" = "$NAME" ] || die "dibatalkan"
+
+hk_safe_path "$HK_REMOTE_TMP" || die "HAKIOS_REMOTE_TMP tidak sah"
+TMP="$HK_REMOTE_TMP/hakios-restore-$NAME.img"
+trap 'hk_root_sh "rm -f $TMP" >/dev/null 2>&1 || true' EXIT
+hk_adb push "$IMG" "$TMP" >/dev/null
+[ "$(hk_root_sh "sha256sum $TMP" | awk '{ print $1 }')" = "$sha" ] || die "salinan di phone rosak, tiada apa ditulis"
+hk_root_sh "dd if=$TMP of=$target bs=1048576 conv=fsync 2>&1; sync" >&2
+after=$(hk_root_sh "sha256sum $target" | awk '{ print $1 }')
+if [ "$after" = "$sha" ]; then
+	ok "$NAME dipulihkan dan disahkan. Reboot phone."
+else
+	die "$NAME selepas ditulis BERBEZA dengan backup. JANGAN reboot; cuba sekali lagi dan simpan output ini."
+fi

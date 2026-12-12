@@ -15,7 +15,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 DEV = ROOT / "device/xiaomi/lancelot"
 REQUIRED = ["codename", "vendor", "title", "product", "soc", "gpu", "cpus", "display", "default_defconfig", "boot",
             "bootargs", "apple"]
-FORBIDDEN = re.compile(r"\.(ipsw|im4p|dtb|dtbo|apfs|dmg|img|bin|fd|mbn|elf)$|(^|/)phone\.dts$|(^|/)firmware/", re.I)
+FORBIDDEN = re.compile(r"\.(ipsw|im4p|dtb|dtbo|apfs|dmg|img|bin|fd|mbn|elf|tar\.gz)$|(^|/)phone\.dts$"
+                       r"|^(firmware|backup|diag|logs)/|(^|/)(MANIFEST\.tsv|SHA256SUMS|device-info\.txt)$", re.I)
 
 errors = []
 
