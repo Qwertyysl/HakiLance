@@ -124,6 +124,12 @@ set +e
 FAKE_STATE=device FAKE_NO_BASEBAND=1 "$D" --backup "$B" --check > "$T/drift-nomodem.log" 2>&1
 set -e
 check "with the modem dead, nvdata's difference is a problem" grep -q 'nvdata berbeza dari backup DAN modem' "$T/drift-nomodem.log"
+check "... and Android is told to go to recovery, not offered a write restore.sh refuses" bash -c "grep -q 'boot ke recovery' '$T/drift-nomodem.log' && ! grep -q 'pulihkan nvdata' '$T/drift-nomodem.log'"
+FAKE_STATE=recovery run "\n" "$T/rec-menu.log"
+check "recovery: nvdata offered, marked for a lost IMEI only" grep -q 'pulihkan nvdata dari backup (HANYA jika IMEI' "$T/rec-menu.log"
+n=$(grep -o '[0-9]) pulihkan nvdata' "$T/rec-menu.log" | cut -c1)
+FAKE_STATE=recovery run "$n\nnvdata\n" "$T/rec-fix.log"
+check "recovery: nvdata restored through restore.sh" cmp -s "$nvdata" "$B/partitions/nvdata.img"
 cp "$T/nvdata-ok" "$nvdata" && cp "$T/protect1-ok" "$protect1"
 
 # ---- the last XNU run is summarised ----

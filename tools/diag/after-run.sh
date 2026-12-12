@@ -5,6 +5,7 @@
 #
 #   tools/diag/after-run.sh --note "what you changed and what you saw"   start it as soon as the run starts
 #   tools/diag/after-run.sh --wait 20                                     wait up to 20 minutes (default 10)
+#   tools/diag/after-run.sh --now --note "..."                            the phone is already back: collect now
 #   tools/diag/after-run.sh --history                                     every run so far, one line each
 #
 # Result: diag/run-<time>/ (collect.sh's folder: ANALYSIS.md, COMPARE.md, pstore/...), diag/run-<time>.tar.gz and a
@@ -15,13 +16,14 @@ ROOT=$(cd "$HERE/../.." && pwd)
 # shellcheck source=../lib/common.sh
 . "$ROOT/tools/lib/common.sh"
 
-NOTE="" WAIT_MIN=10 HISTORY=0
+NOTE="" WAIT_MIN=10 HISTORY=0 NOW=0
 while [ $# -gt 0 ]; do
 	case $1 in
 	--note) [ $# -ge 2 ] || die "--note perlu teks"; NOTE=$2; shift 2 ;;
 	--wait) [ $# -ge 2 ] || die "--wait perlu minit"; WAIT_MIN=$2; shift 2 ;;
 	--history) HISTORY=1; shift ;;
-	-h | --help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	--now) NOW=1; shift ;;
+	-h | --help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	*) die "pilihan tidak dikenali: $1" ;;
 	esac
 done
@@ -41,20 +43,40 @@ hk_find_python # needed for the analysis: fail now, not after the wait
 hk_find_adb
 
 # ---- wait for the phone ----------------------------------------------------------------------------------------------
+# A phone still in Android when this starts has not run yet: it must disappear and come back as a NEW boot (another
+# boot_id), or this would collect the old boot's log.
+BOOT_ID_FILE=${HAKIOS_BOOT_ID_FILE:-/proc/sys/kernel/random/boot_id}
+hk_safe_path "$BOOT_ID_FILE" || die "HAKIOS_BOOT_ID_FILE tidak sah"
 state_now() { hk_adb devices 2>/dev/null | tr -d '\r' | awk 'NR > 1 && ($2 == "device" || $2 == "recovery") { print $2; exit }'; }
+boot_id() { hk_sh "cat $BOOT_ID_FILE 2>/dev/null" | head -n 1; }
 deadline=$(($(date +%s) + WAIT_MIN * 60))
 st=$(state_now)
+old_boot=""
+if [ -n "$st" ] && [ $NOW = 0 ]; then
+	old_boot=$(boot_id)
+	info "phone masih dalam Android: menunggu ia memulakan larian dan kembali (boot baru)."
+	info "sudah kembali dari larian? Ctrl+C, kemudian: tools/diag/after-run.sh --now --note \"...\""
+	st=""
+fi
 if [ -z "$st" ]; then
-	info "menunggu phone kembali ke Android (sehingga $WAIT_MIN minit). JANGAN tahan Power: reset keras memadam log."
-	while [ -z "$st" ] && [ "$(date +%s)" -lt "$deadline" ]; do
-		sleep "$POLL"
+	[ -n "$old_boot" ] || info "menunggu phone kembali ke Android (sehingga $WAIT_MIN minit)."
+	info "JANGAN tahan Power: reset keras memadam log."
+	while [ "$(date +%s)" -lt "$deadline" ]; do
 		st=$(state_now)
+		if [ -n "$st" ]; then
+			if [ -z "$old_boot" ]; then break; fi
+			b=$(boot_id)
+			[ -n "$b" ] && [ "$b" != "$old_boot" ] && break
+		fi
+		st=""
+		sleep "$POLL"
 	done
 fi
 if [ -z "$st" ]; then
-	warn "phone tidak kembali dalam $WAIT_MIN minit."
+	warn "phone tidak kembali (sebagai boot baru) dalam $WAIT_MIN minit."
 	echo "  - skrin hitam / tergantung: tools/doctor/doctor.sh --symptom black-screen"
 	echo "  - tunggu lebih lama:        tools/diag/after-run.sh --wait 20 --note \"...\""
+	echo "  - sudah kembali:            tools/diag/after-run.sh --now --note \"...\""
 	echo "  - dalam FASTBOOT:           tools/doctor/doctor.sh"
 	exit 1
 fi
@@ -66,6 +88,11 @@ if [ "$st" = device ]; then
 		sleep "$POLL"
 	done
 fi
+# pstore is read as root: give the root manager a minute to start
+for _ in $(seq 1 $((60 / POLL + 1))); do
+	(hk_find_root) >/dev/null 2>&1 && break
+	sleep "$POLL"
+done
 
 # ---- collect and analyse ---------------------------------------------------------------------------------------------
 STAMP=$(date +%Y%m%d-%H%M%S)
@@ -79,6 +106,13 @@ hk_python "$HERE/analyze.py" --json "$OUT" > "$OUT/ANALYSIS.json" 2>/dev/null ||
 prev=""
 if [ -f "$RUNS" ]; then
 	prev=$(awk -F'\t' 'NR > 1 { d = $7 } END { print d }' "$RUNS")
+fi
+# the same console log as last time: no XNU run since (or it wrote nothing)
+log_now="$OUT/pstore/console-ramoops-0" log_prev="$DIAG_DIR/$prev/pstore/console-ramoops-0"
+if [ -n "$prev" ] && [ -s "$log_now" ] && [ -s "$log_prev" ] && [ "$(host_sha256 "$log_now")" = "$(host_sha256 "$log_prev")" ]; then
+	warn "log pstore SAMA dengan larian sebelum ini ($prev): tiada larian XNU baru sejak itu."
+	warn "folder $OUT disimpan, tetapi tidak dimasukkan dalam sejarah."
+	exit 1
 fi
 if [ -n "$prev" ] && [ -s "$DIAG_DIR/$prev/ANALYSIS.json" ] && [ -s "$OUT/ANALYSIS.json" ]; then
 	hk_python "$HERE/compare-runs.py" "$DIAG_DIR/$prev/ANALYSIS.json" "$OUT/ANALYSIS.json" > "$OUT/COMPARE.md" 2>/dev/null

@@ -133,7 +133,7 @@ if [ $ROOTED = 1 ] && (hk_find_python) >/dev/null 2>&1; then
 		case $REC_KIND in
 		OrangeFox | TWRP | PitchBlack | SkyHawk) row PASS "recovery" "$REC_KIND ($how)" ;;
 		stock) row WARN "recovery" "stok (MIUI): tidak boleh memulihkan nvdata/persist. Pasang recovery custom SELEPAS backup (docs/PHONE.md)" ;;
-		*) row WARN "recovery" "tidak dapat dikenal pasti ($how). Boot ke recovery dan lihat sendiri namanya" ;;
+		*) row INFO "recovery" "tidak dapat dikenal pasti ($how). Boot ke recovery sekali dan lihat namanya" ;;
 		esac
 	else
 		row WARN "recovery" "partition recovery tidak dijumpai"
@@ -163,6 +163,18 @@ if [ $ROOTED = 1 ]; then
 	case ${files:-} in *ramoops*) ramoops="${ramoops}fail ramoops dalam pstore" ;; esac
 	if [ -n "$ramoops" ]; then row PASS "ramoops" "$ramoops"
 	else row WARN "ramoops" "tiada kawasan ramoops: log larian XNU tidak akan dapat dibaca selepas kembali ke Android"; PSTORE_OK=0; fi
+	# where the kernel put ramoops: the loader writes its log there, so its constants (RAMOOPS_* in the port) must match
+	# shellcheck disable=SC2016  # expanded by the phone's shell
+	params=$(hk_root_sh 'cd /sys/module/ramoops/parameters 2>/dev/null && for f in mem_address mem_size console_size pmsg_size record_size; do [ -r $f ] && echo "$f=$(cat $f)"; done' | tr '\n' ' ')
+	[ -n "$params" ] && row INFO "ramoops (alamat)" "$params"
+fi
+# Android asks the loader for an XNU run by writing to /dev/pmsg0 (pstore's message zone)
+PMSG_OK=0
+if [ "$(hk_sh "[ -e ${HAKIOS_PMSG:-/dev/pmsg0} ] && echo y" | head -n 1)" = y ]; then
+	PMSG_OK=1
+	row PASS "pmsg" "${HAKIOS_PMSG:-/dev/pmsg0} ada (cara Android meminta larian XNU)"
+else
+	row WARN "pmsg" "/dev/pmsg0 tiada: kernel ini tiada zon pmsg; port tidak dapat diminta memulakan XNU dengan cara biasa"
 fi
 
 # ---- what it means -----------------------------------------------------------------------------------------------
@@ -173,18 +185,21 @@ if [ $fails -gt 0 ]; then
 fi
 say "- JANGAN tukar ROM (atau flash MIUI) sekarang. Backup keadaan phone SEPERTI SEKARANG dahulu:"
 say "  tools/backup/backup.sh. Itulah jalan pulang ke setup kau hari ini."
-if [ "$ROM_KIND" = custom ]; then
-	say "- ROM custom boleh digunakan untuk backup, doktor dan collect: alat ini hanya perlukan root dan adb."
-	say "- Untuk HakiOS, yang penting ialah FIRMWARE (lk, preloader, modem) dan kernel boot, bukan ROM Android."
-	say "  Firmware di atas (${FW:-tidak diketahui}) akan dibandingkan dengan firmware yang digunakan port lancelot"
-	say "  bila kod port diimport (docs/ROADMAP.md fasa 2). Jika port perlukan firmware/ROM lain, ia akan dikatakan"
-	say "  ketika itu, dan backup ini membolehkan kau kembali."
+say "- Port lancelot memasukkan loader HakiOS ke dalam imej boot ber-root KAU SENDIRI, dan memerlukan: su, pstore"
+say "  dengan ramoops (log balik) dan /dev/pmsg0 (memulakan XNU), dan LK stok (firmware). ROM Android itu sendiri"
+say "  tidak penting selagi kernelnya ada ketiga-tiga itu."
+if [ $ROOTED = 1 ] && [ $PSTORE_OK = 1 ] && [ $PMSG_OK = 1 ]; then
+	say "- Phone ini memenuhinya: GUNA ROM SEDIA ADA (${ROM_KIND}), tidak perlu kembali ke MIUI. Alamat ramoops di atas"
+	say "  akan disemak dengan pemalar loader bila kod port diimport (docs/ROADMAP.md fasa 2)."
 else
-	say "- MIUI stok: laluan yang paling hampir dengan port lain. Teruskan dengan docs/BACKUP.md."
+	say "- Kernel ROM ini belum memenuhinya (lihat WARN/FAIL pstore, ramoops, pmsg, root). Backup dahulu; kemudian ROM"
+	say "  atau kernel lain yang ada ramoops + pmsg (contohnya MIUI stok untuk firmware ${FW:-kau}), dan jalankan"
+	say "  phone-check sekali lagi pada ROM itu untuk mengesahkan sebelum meneruskan."
 fi
 case $REC_KIND in
 OrangeFox | TWRP | PitchBlack | SkyHawk) say "- Recovery $REC_KIND: boleh memulihkan nvdata/persist (restore.sh dari recovery). Simpan ia." ;;
-*) say "- Tanpa recovery custom, nvdata/persist tidak boleh dipulihkan dengan restore.sh: pasang OrangeFox/TWRP untuk lancelot SELEPAS backup (docs/PHONE.md)." ;;
+stock) say "- Recovery stok: nvdata/persist tidak boleh dipulihkan dengan restore.sh. Pasang OrangeFox/TWRP untuk lancelot SELEPAS backup (docs/PHONE.md)." ;;
+*) say "- Recovery tidak dikenal pasti: boot ke dalamnya sekali. Jika TWRP/OrangeFox, baik; jika recovery stok, lihat docs/PHONE.md." ;;
 esac
 [ $PSTORE_OK = 1 ] || say "- Kernel ini tidak menyimpan log merentas reboot: larian XNU tidak dapat didiagnosis dari Android. Catat untuk fasa 4."
 say ""

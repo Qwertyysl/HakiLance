@@ -19,17 +19,24 @@ Ia membaca sahaja, dan menulis laporan ke `diag/phone-<masa>.txt` tanpa nombor s
 | `bootloader` | Semua kerja port menulis `boot` | FAIL: [BACKUP.md](BACKUP.md) langkah 4 |
 | `root` | Backup, doktor dan collect membaca partition sebagai root. Magisk, KernelSU dan APatch semuanya boleh | Benarkan **Shell** (`com.android.shell`) dalam aplikasi root kau |
 | `recovery` | `restore.sh` memulihkan `nvdata`, `nvcfg`, `persist`, `protect1/2` (IMEI) **dari recovery custom** sahaja | Stok: pasang OrangeFox/TWRP untuk lancelot **selepas** backup (di bawah) |
-| `pstore`, `ramoops` | Log larian XNU dibaca dari RAM selepas phone kembali ke Android. Bergantung pada kernel ROM | WARN: larian XNU tidak dapat didiagnosis dari Android dengan kernel ini |
+| `pstore`, `ramoops` | Log larian XNU dibaca dari RAM selepas phone kembali ke Android. Bergantung pada kernel ROM. Alamat ramoops dicatat: pemalar loader mesti sepadan | WARN: larian XNU tidak dapat didiagnosis dari Android dengan kernel ini |
+| `pmsg` | Android meminta larian XNU dengan menulis ke `/dev/pmsg0`; loader membacanya dari ramoops | WARN: kernel ini tiada zon pmsg |
 
 ## Custom ROM
 
 - **Untuk persediaan dan backup:** tiada apa perlu ditukar. Langkau langkah yang `phone-check` kata PASS
   ([BACKUP.md](BACKUP.md) langkah 3b).
-- **Untuk HakiOS (fasa 2-4 dalam [ROADMAP.md](ROADMAP.md)):** yang penting ialah firmware (terutamanya `lk`) dan
-  imej `boot`/kernel, bukan ROM Android itu sendiri. Bila kod port lancelot diimport, firmware dan kernel kau
-  (direkodkan dalam laporan `phone-check` dan `device-info.txt` backup) akan dibandingkan dengan yang port itu
-  diuji. Hanya ketika itu kita tahu sama ada perlu firmware MIUI lain. Jika ya, yang di-flash ialah firmware
-  (atau ROM fastboot MIUI) yang tepat, **selepas** backup, dan backup membolehkan kau kembali.
+- **Untuk HakiOS:** port lancelot yang sedia ada (RichkovGit/hakios-lancelot, dokumen `from-a-clone.md` dan
+  `mtk-porting.md`, dibaca sahaja) memasukkan loader ke dalam **imej boot ber-root kau sendiri**, dan memerlukan:
+  `su` dalam Android, ramoops dalam kernel Android (log balik melalui `/sys/fs/pstore/console-ramoops-0`),
+  `/dev/pmsg0` (Android meminta larian XNU), dan LK stok di bawahnya. Ia tidak memerlukan MIUI itu sendiri.
+  Jadi:
+  - `root`, `pstore`, `ramoops`, `pmsg` semua PASS: **guna ROM sedia ada**, tidak perlu MIUI.
+  - Salah satu WARN/FAIL: kernel ROM ini tidak cukup. Backup dahulu, kemudian ROM/kernel lain yang ada ramoops +
+    pmsg, dan jalankan `phone-check` sekali lagi untuk mengesahkan.
+  - Alamat ramoops yang dilaporkan akan dibandingkan dengan pemalar loader (`RAMOOPS_*`) bila kod port diimport
+    ([ROADMAP.md](ROADMAP.md) fasa 2). Kernel lain boleh meletakkan ramoops di alamat lain: itu dibetulkan dalam
+    loader, bukan dengan menukar ROM.
 - Simpan ROM fastboot MIUI yang **sama versi** dengan *firmware MIUI* dalam laporan: ia jalan pulang terakhir
   (MiFlash) jika segalanya gagal.
 

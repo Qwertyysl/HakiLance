@@ -224,8 +224,9 @@ flash_boot_fastboot() { # image, its expected sha (empty: an image not from the 
 		echo "SHA-256 $img tidak sepadan dengan backup: TIDAK ditulis"
 		return 1
 	fi
-	# an Android boot image starts with ANDROID! (Xiaomi's and Magisk's do; a HakiOS image built for boot does too)
-	if [ "$(head -c 8 "$img")" != 'ANDROID!' ]; then
+	# a file not from the backup must at least be an Android boot image (Xiaomi's, Magisk's, the HakiOS loader packed
+	# into one all start with ANDROID!); the backup's own image is already proven by its SHA-256
+	if [ -z "$want" ] && [ "$(head -c 8 "$img")" != 'ANDROID!' ]; then
 		echo "$img bukan imej boot Android (tiada 'ANDROID!' di awal fail): TIDAK ditulis"
 		return 1
 	fi
@@ -271,11 +272,14 @@ compare_with_backup() {
 				OFFER="$OFFER $n" # putting the backup's boot back is how HakiOS is taken off
 				;;
 			nvdata | nvcfg | persist | protect1 | protect2)
-				# Android writes these itself: a difference is a problem only when the modem is dead
-				if [ "${NO_MODEM:-0}" = 1 ]; then
+				# Android writes these itself: a difference matters only when the modem is dead. They can be written
+				# only from recovery (restore.sh refuses while Android has them mounted), so that is where they are offered.
+				if [ "$state" = recovery ]; then
+					note "$n berbeza dari backup (Android menulisnya; pulihkan HANYA jika IMEI/signal hilang)"
+					OFFER="$OFFER $n" RECOVERY_ONLY="${RECOVERY_ONLY:-} $n"
+				elif [ "${NO_MODEM:-0}" = 1 ]; then
 					problem "$n berbeza dari backup DAN modem tidak hidup"
-					treat "tools/backup/restore.sh $BACKUP $n  (dari recovery)"
-					OFFER="$OFFER $n"
+					treat "boot ke recovery (TWRP/OrangeFox), jalankan tools/doctor/doctor.sh di sana: ia menawarkan pemulihan $n"
 				else
 					note "$n berbeza dari backup (biasa: Android menulisnya; hanya masalah jika IMEI/sensor rosak)"
 				fi
@@ -420,7 +424,12 @@ android | recovery)
 	fi
 	if [ $BACKUP_OK = 1 ] && [ -n "${HK_ROOT_MODE:-}" ]; then
 		items=()
-		for n in ${OFFER:-}; do items+=("pulihkan $n dari backup (restore.sh)"); done
+		for n in ${OFFER:-}; do
+			case " ${RECOVERY_ONLY:-} " in
+			*" $n "*) items+=("pulihkan $n dari backup (HANYA jika IMEI/signal hilang)") ;;
+			*) items+=("pulihkan $n dari backup (restore.sh)") ;;
+			esac
+		done
 		if [ ${#items[@]} -gt 0 ]; then
 			c=$(choose "${items[@]}")
 			if [ "$c" -gt 0 ]; then

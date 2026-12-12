@@ -17,7 +17,8 @@ Satu arahan, dimulakan **sebaik larian HakiOS bermula** (ia menunggu):
 tools/diag/after-run.sh --note "apa yang kau ubah, dan apa yang kau nampak di skrin"
 ```
 
-1. Ia menunggu phone kembali ke Android (lalai 10 minit; `--wait 20` untuk lebih lama). **Jangan tahan Power**:
+1. Ia menunggu phone memulakan larian dan kembali ke Android sebagai **boot baru** (lalai 10 minit; `--wait 20`
+   untuk lebih lama; jika phone sudah kembali sebelum kau menjalankannya: `--now`). **Jangan tahan Power**:
    reset keras boleh memadam log dalam RAM.
 2. Sebaik Android siap boot, ia menjalankan `collect.sh` (pstore, dmesg, device tree...) sebelum apa-apa reboot lain.
 3. `ANALYSIS.md`: peringkat terakhir yang dicapai, masalah yang dikenali dengan **maksud** dan **apa yang perlu

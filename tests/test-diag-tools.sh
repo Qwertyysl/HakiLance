@@ -69,6 +69,10 @@ check "phone-check: MIUI firmware under it" grep -q 'firmware MIUI.*V12.5.4.0.RJ
 check "phone-check: OrangeFox found in the recovery partition" grep -q '^PASS  recovery .*OrangeFox' "$T/pc.log"
 check "phone-check: Magisk root" grep -q '^PASS  root .*Magisk' "$T/pc.log"
 check "phone-check: says to back up before changing the ROM" grep -q 'JANGAN tukar ROM' "$T/pc.log"
+check "phone-check: no pmsg -> the kernel does not meet the port's needs yet" grep -q 'belum memenuhinya' "$T/pc.log"
+touch "$FAKE_PHONE/pmsg0"
+HAKIOS_PMSG="$FAKE_PHONE/pmsg0" FAKE_ROM=lineage "$ROOT/tools/diag/phone-check.sh" > "$T/pc1.log" 2>&1 || true
+check "phone-check: custom ROM with root, pstore and pmsg: keep it" grep -q 'GUNA ROM SEDIA ADA (custom)' "$T/pc1.log"
 check "phone-check: wrote its report" bash -c "ls '$T'/diag/phone-*.txt >/dev/null"
 check "phone-check: no serial in the report" bash -c "! grep -q ABCDEF1234 '$T'/diag/phone-*.txt"
 touch "$FAKE_PHONE/adb/ksud"
@@ -79,19 +83,31 @@ check "phone-check: KernelSU recognised" grep -q '^PASS  root .*KernelSU' "$T/pc
 check "phone-check: stock recovery warned" grep -q '^WARN  recovery .*stok' "$T/pc2.log"
 
 # ---- after-run: one run after another ----
-export HAKIOS_POLL_SECS=1
+export HAKIOS_POLL_SECS=1 HAKIOS_BOOT_ID_FILE="$FAKE_PHONE/boot_id"
+echo boot-1 > "$FAKE_PHONE/boot_id"
 cp "$TESTS/logs/panic.log" "$FAKE_PHONE/pstore/console-ramoops-0"
-"$ROOT/tools/diag/after-run.sh" --note "larian 1" > "$T/ar1.log" 2>&1
+"$ROOT/tools/diag/after-run.sh" --now --note "larian 1" > "$T/ar1.log" 2>&1
 check "after-run: run collected" bash -c "ls -d '$T'/diag/run-*/ANALYSIS.json >/dev/null"
 check "after-run: history started" test "$(grep -c . "$T/diag/RUNS.tsv")" = 2
 sleep 1 # another second, another folder
+# started while the phone is still in Android: it must wait for a new boot, not collect the old one
+"$ROOT/tools/diag/after-run.sh" --wait 1 --note "larian 2: cpus=1" > "$T/ar2.log" 2>&1 &
+arpid=$!
+sleep 3
+check "after-run: waits while the same boot is up" bash -c "kill -0 $arpid && [ \$(grep -c . '$T/diag/RUNS.tsv') = 2 ]"
 cp "$TESTS/logs/hang-after-launchd.log" "$FAKE_PHONE/pstore/console-ramoops-0"
-"$ROOT/tools/diag/after-run.sh" --note "larian 2: cpus=1" > "$T/ar2.log" 2>&1
+echo boot-2 > "$FAKE_PHONE/boot_id" # the phone ran XNU and came back
+wait $arpid
 check "after-run: second run compared with the first" grep -q 'LEBIH JAUH' "$T/ar2.log"
 check "after-run: the panic is gone, the hang is new" bash -c "grep -q 'Hilang.*panic' '$T/ar2.log' && grep -q 'Baru:.*watchdog_hang' '$T/ar2.log'"
 check "after-run: COMPARE.md in the archive" bash -c "tar tzf \$(ls '$T'/diag/run-*.tar.gz | tail -n 1) | grep -q COMPARE.md"
 "$ROOT/tools/diag/after-run.sh" --history > "$T/hist.log"
 check "after-run --history: both runs" bash -c "grep -q 'larian 1' '$T/hist.log' && grep -q 'larian 2' '$T/hist.log'"
+set +e
+"$ROOT/tools/diag/after-run.sh" --now > "$T/ar4.log" 2>&1
+code=$?
+set -e
+check "after-run: the same pstore log again is not a new run" bash -c "[ $code -eq 1 ] && grep -q 'SAMA dengan larian sebelum' '$T/ar4.log' && [ \$(grep -c . '$T/diag/RUNS.tsv') = 3 ]"
 set +e
 FAKE_STATE=none "$ROOT/tools/diag/after-run.sh" --wait 0 > "$T/ar3.log" 2>&1
 code=$?

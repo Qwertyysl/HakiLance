@@ -98,8 +98,9 @@ function Find-Python {
         if ($cmd.Source -like '*\WindowsApps\*') { continue }
         $rest = @($cand | Select-Object -Skip 1)
         try {
-            $out = & $cmd.Source @rest -c 'import sys; print("%d.%d" % sys.version_info[:2]); sys.exit(0 if sys.version_info >= (3, 8) else 1)' 2>$null
-            if ($LASTEXITCODE -eq 0) { return "$($cand -join ' ') ($out)" }
+            # no double quotes in this argument: Windows PowerShell 5.1 drops them on the way to a program
+            $out = & $cmd.Source @rest -c 'import sys; v = sys.version_info; print(v[0], v[1]); sys.exit(0 if v >= (3, 8) else 1)' 2>$null
+            if ($LASTEXITCODE -eq 0) { return "$($cand -join ' ') ($(([string]$out).Trim() -replace ' ', '.'))" }
         } catch { }
     }
     return $null
@@ -169,10 +170,14 @@ if ($script:Missing -gt 0) {
 }
 Write-Host "Bahagian Windows siap. Seterusnya: tools/setup/setup.sh dalam Git Bash (semakan penuh, Magisk)."
 if ($bash -and (Ask 'Jalankan tools/setup/setup.sh sekarang?')) {
-    $env:HAKIOS_ROOT_WIN = $Root
-    $extra = if ($Yes) { ' --yes' } else { '' }
-    & $bash -lc ('cd "$(cygpath -u "$HAKIOS_ROOT_WIN")" && tools/setup/setup.sh' + $extra)
-    exit $LASTEXITCODE
+    # a login shell goes to the home folder unless CHERE_INVOKING is set; no quotes in the command (PowerShell 5.1)
+    $env:CHERE_INVOKING = '1'
+    Push-Location $Root
+    $cmd = if ($Yes) { 'tools/setup/setup.sh --yes' } else { 'tools/setup/setup.sh' }
+    & $bash -lc $cmd
+    $code = $LASTEXITCODE
+    Pop-Location
+    exit $code
 }
 Write-Host "Buka Git Bash dalam folder repo (klik kanan > 'Open Git Bash here'), kemudian:  tools/setup/setup.sh"
 exit 0
