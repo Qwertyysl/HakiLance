@@ -24,9 +24,7 @@ ROOT=$(cd "$HERE/../.." && pwd)
 # shellcheck source=../lib/common.sh
 . "$ROOT/tools/lib/common.sh"
 
-# What must be backed up before the first HakiOS run: IMEI/calibration (nvram, nvdata, nvcfg, protect*, proinfo),
-# the boot chain (preloader in emmc_boot0, lk, boot, vbmeta, dtbo, seccfg), the partition table (gpt_*).
-CRITICAL="gpt_head gpt_tail emmc_boot0 nvram nvdata nvcfg persist proinfo protect1 protect2 seccfg lk boot vbmeta dtbo recovery md1img"
+CRITICAL=$HK_CRITICAL # tools/lib/common.sh
 SKIP_DEFAULT="userdata super cache"
 TRIES=3
 
@@ -84,7 +82,7 @@ hk_safe_path "$EMMC" || die "HAKIOS_EMMC tidak sah: $EMMC"
 hk_safe_path "$HK_REMOTE_TMP" || die "HAKIOS_REMOTE_TMP tidak sah: $HK_REMOTE_TMP"
 
 REMOTE_ENUM="$HK_REMOTE_TMP/hakios-enum.sh"
-hk_adb push "$ROOT/tools/lib/phone-enum.sh" "$REMOTE_ENUM" >/dev/null || die "adb push gagal ke $HK_REMOTE_TMP"
+hk_adb push "$(hk_host_path "$ROOT/tools/lib/phone-enum.sh")" "$REMOTE_ENUM" >/dev/null || die "adb push gagal ke $HK_REMOTE_TMP"
 trap 'hk_sh "rm -f $REMOTE_ENUM" >/dev/null 2>&1 || true' EXIT
 enum=$(hk_root_sh "sh $REMOTE_ENUM $BYNAME $EMMC") || true
 printf '%s\n' "$enum" | grep -q '^B|' || die "senarai partition gagal: $(printf '%s' "$enum" | head -n 3)"
@@ -188,6 +186,8 @@ fi
 		echo "$p=$(hk_prop "$p")"
 	done
 	echo "root=$HK_ROOT_MODE"
+	# which phone this is, without writing its serial number down: restore.sh compares it
+	echo "serial_sha256=$(printf '%s' "$(hk_prop ro.serialno)" | sha256_stdin)"
 	echo "magisk=$(hk_sh 'magisk -v' 2>/dev/null | head -n 1 || true)"
 	echo "emmc_bytes=$emmc_size"
 	echo "byname=$(printf '%s\n' "$enum" | awk -F'|' '$1 == "B" { print $2 }')"
@@ -215,12 +215,13 @@ for i in "${!I_NAME[@]}"; do
 	file="$OUT/partitions/$name.img"
 	status=FAIL
 	sha=""
+	live="" # the last read of a partition that kept changing: kept only if nothing better exists
 	t0=$(date +%s)
 	for try in $(seq 1 $TRIES); do
 		before=$(phone_sha "$rd") || { warn "$name: phone tidak dapat mengira SHA-256 (cubaan $try)"; continue; }
 		if [ -f "$file" ] && [ "$(host_size "$file")" = "$size" ] && [ "$(host_sha256 "$file")" = "$before" ]; then
 			status=OK sha=$before
-			break # already read in an earlier run
+			break # read in an earlier run, and the partition has not changed since: nothing is transferred
 		fi
 		hk_root_exec_out "$rd" > "$file.part" || true
 		got=$(host_size "$file.part")
@@ -229,27 +230,36 @@ for i in "${!I_NAME[@]}"; do
 			continue
 		fi
 		host=$(host_sha256 "$file.part")
-		if [ "$host" = "$before" ]; then
+		after=""
+		[ "$host" = "$before" ] || after=$(phone_sha "$rd") || after=""
+		if [ "$host" = "$before" ] || [ "$host" = "$after" ]; then
+			# what we have is what the partition held at one moment: consistent
 			status=OK sha=$host
 			mv -f "$file.part" "$file"
 			break
 		fi
-		after=$(phone_sha "$rd") || after=""
-		if [ "$host" = "$after" ]; then # it changed before we read it, and what we have is what is there now
-			status=OK sha=$host
-			mv -f "$file.part" "$file"
-			break
-		fi
-		if [ "$before" != "$after" ]; then
-			status=LIVE sha=$host # Android is writing to it while we read
-			mv -f "$file.part" "$file"
+		if [ -n "$after" ] && [ "$before" != "$after" ]; then
+			live=$host # Android is writing to it while we read
+			mv -f "$file.part" "$file.live"
 			warn "$name: berubah semasa dibaca (cubaan $try)"
 		else
-			status=FAIL
 			warn "$name: SHA-256 tidak sepadan, pemindahan rosak (cubaan $try)"
 		fi
 	done
 	rm -f "$file.part"
+	if [ $status = OK ]; then
+		rm -f "$file.live"
+	elif [ -n "$live" ]; then
+		prev=$(awk -F'\t' -v n="$name" 'NR > 1 && $1 == n && $5 == "OK" { print $4 }' "$MANIFEST" 2>/dev/null || true)
+		if [ -n "$prev" ] && [ -f "$file" ] && [ "$(host_sha256 "$file")" = "$prev" ]; then
+			# an earlier run read it consistently: that image and its row stay; this read is set aside
+			warn "$name: imej OK dari larian sebelum ini dikekalkan; bacaan berubah ini disimpan sebagai $name.img.live"
+			printf '  %-22s %10s  %-4s  %ss\n' "$name" "$(human "$size")" "OK*" $(($(date +%s) - t0)) >&2
+			continue # no row: the merge below keeps the earlier OK row
+		fi
+		mv -f "$file.live" "$file"
+		status=LIVE sha=$live
+	fi
 	printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$src" "$size" "${sha:--}" "$status" >> "$MANIFEST.new"
 	printf '  %-22s %10s  %-4s  %ss\n' "$name" "$(human "$size")" "$status" $(($(date +%s) - t0)) >&2
 done
@@ -257,7 +267,9 @@ done
 # A run into an existing backup (--only, --with-super) keeps the rows of what it did not read this time.
 if [ -f "$MANIFEST" ]; then
 	awk -F'\t' 'FNR == NR { if (FNR > 1) done[$1] = 1; next } FNR > 1 && !($1 in done)' \
-		"$MANIFEST.new" "$MANIFEST" >> "$MANIFEST.new"
+		"$MANIFEST.new" "$MANIFEST" > "$MANIFEST.kept"
+	cat "$MANIFEST.kept" >> "$MANIFEST.new"
+	rm -f "$MANIFEST.kept"
 fi
 awk -F'\t' 'NR > 1 && $4 != "-" { printf "%s  partitions/%s.img\n", $4, $1 }' "$MANIFEST.new" > "$OUT/SHA256SUMS.new"
 mv -f "$MANIFEST.new" "$MANIFEST"

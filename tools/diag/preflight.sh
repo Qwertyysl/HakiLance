@@ -31,7 +31,14 @@ row() { # PASS|WARN|FAIL|INFO, what, detail
 }
 
 # ---- this computer ------------------------------------------------------------------------------------------------
-for t in python3 fastboot dtc; do
+row INFO "komputer" "$HK_HOST ($(uname -s 2>/dev/null))"
+if (hk_find_python) >/dev/null 2>&1; then
+	hk_find_python
+	row PASS "komputer: python" "${HK_PY[*]} ($("${HK_PY[@]}" --version 2>&1 | tr -d '\r'))"
+else
+	row FAIL "komputer: python" "Python 3.8+ tiada (docs/BACKUP.md, langkah 2)"
+fi
+for t in fastboot dtc; do
 	if command -v "$t" >/dev/null 2>&1 || command -v "$t.exe" >/dev/null 2>&1; then
 		row PASS "komputer: $t" "ada"
 	elif [ "$t" = dtc ]; then
@@ -46,7 +53,7 @@ row PASS "komputer: adb" "$ADB ($("$ADB" version 2>/dev/null | head -n 1 | tr -d
 # ---- the phone ----------------------------------------------------------------------------------------------------
 ( hk_pick_device ) 2>/dev/null || { row FAIL "phone" "tidak bersambung dalam Android/recovery (adb devices)"; exit 1; }
 hk_pick_device
-row PASS "phone" "$HK_SERIAL"
+row PASS "phone" "$(hk_mask "$HK_SERIAL")"
 
 codename=$(hk_prop ro.product.device)
 if is_lancelot "$codename"; then row PASS "model" "$codename ($(hk_prop ro.product.model))"
@@ -56,8 +63,13 @@ row INFO "Android / MIUI" "$(hk_prop ro.build.version.release) / $(hk_prop ro.mi
 
 locked=$(hk_prop ro.boot.flash.locked)
 vbs=$(hk_prop ro.boot.verifiedbootstate)
-if [ "$locked" = 0 ] || [ "$vbs" = orange ]; then row PASS "bootloader" "unlocked (flash.locked=$locked, verifiedbootstate=$vbs)"
-else row FAIL "bootloader" "nampaknya MASIH BERKUNCI (flash.locked=$locked, verifiedbootstate=$vbs)"; fi
+vbmeta=$(hk_prop ro.boot.vbmeta.device_state)
+bl="flash.locked=$locked, verifiedbootstate=$vbs, vbmeta.device_state=$vbmeta"
+if [ "$locked" = 0 ] || [ "$vbs" = orange ] || [ "$vbmeta" = unlocked ]; then row PASS "bootloader" "unlocked ($bl)"
+elif hk_find_root; then
+	# Magisk can make these properties say "locked" to hide itself: root working means the bootloader was unlocked
+	row WARN "bootloader" "nampak berkunci ($bl), tetapi root berfungsi: mungkin disembunyikan oleh Magisk. Sahkan dalam FASTBOOT: fastboot getvar unlocked"
+else row FAIL "bootloader" "nampaknya MASIH BERKUNCI ($bl)"; fi
 
 slot=$(hk_prop ro.boot.slot_suffix)
 if [ -z "$slot" ]; then row PASS "partition boot" "A-only (satu 'boot'), seperti dijangka untuk lancelot"
@@ -113,10 +125,22 @@ else
 	if [ "$want" != "$(hk_prop ro.build.fingerprint)" ]; then
 		row WARN "backup" "$BACKUP dari ROM lain ($want): buat backup baru"
 	fi
-	notok=$(awk -F'\t' 'NR > 1 && $5 != "OK" { printf "%s(%s) ", $1, $5 }' "$BACKUP/MANIFEST.tsv")
-	if [ -n "$notok" ]; then row FAIL "backup" "$BACKUP: tidak lengkap: $notok"
-	elif "$ROOT/tools/backup/verify.sh" "$BACKUP" >/dev/null 2>&1; then row PASS "backup" "$BACKUP: utuh"
-	else row FAIL "backup" "$BACKUP: verify.sh gagal (fail rosak/hilang)"; fi
+	# what backup.sh itself requires: every critical partition OK (others may be LIVE: Android writes them)
+	crit_bad="" other=""
+	for c in $HK_CRITICAL; do
+		st=$(awk -F'\t' -v n="$c" 'NR > 1 && $1 == n { print $5 }' "$BACKUP/MANIFEST.tsv")
+		if [ -z "$st" ]; then
+			grep -q "^P|$c|" "$BACKUP/device-info.txt" 2>/dev/null && crit_bad="$crit_bad $c(tiada)"
+			case $c in gpt_head | gpt_tail | emmc_boot0) crit_bad="$crit_bad $c(tiada)" ;; esac
+		elif [ "$st" != OK ]; then
+			crit_bad="$crit_bad $c($st)"
+		fi
+	done
+	other=$(awk -F'\t' -v crit=" $HK_CRITICAL " 'NR > 1 && $5 != "OK" && index(crit, " " $1 " ") == 0 { printf " %s(%s)", $1, $5 }' "$BACKUP/MANIFEST.tsv")
+	if [ -n "$crit_bad" ]; then row FAIL "backup" "$BACKUP: partition kritikal tidak lengkap:$crit_bad"
+	elif ! "$ROOT/tools/backup/verify.sh" "$BACKUP" >/dev/null 2>&1; then row FAIL "backup" "$BACKUP: verify.sh gagal (fail rosak/hilang)"
+	elif [ -n "$other" ]; then row WARN "backup" "$BACKUP: utuh; bukan kritikal, tidak OK:$other"
+	else row PASS "backup" "$BACKUP: utuh"; fi
 fi
 
 echo | tee -a "$REPORT"

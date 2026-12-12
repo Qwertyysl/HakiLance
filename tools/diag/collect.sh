@@ -38,7 +38,7 @@ mkdir -p "$OUT/pstore"
 info "ke $OUT"
 
 # Blank what identifies the phone: serial numbers, IMEI-like 15-digit numbers, MAC addresses.
-redact() { python3 "$HERE/redact.py"; }
+redact() { hk_python "$HERE/redact.py"; }
 grab() { # file, command (as the shell user)
 	hk_sh "$2" 2>&1 | redact > "$OUT/$1"
 }
@@ -91,15 +91,16 @@ fi
 
 if [ $DT = 1 ] && [ $ROOTED = 1 ]; then
 	info "device tree"
-	hk_root_exec_out 'cat /sys/firmware/fdt' > "$OUT/fdt.dtb" 2>/dev/null
+	# its /chosen bootargs carry androidboot.serialno: blanked with X's of the same length, so the blob stays valid
+	hk_root_exec_out 'cat /sys/firmware/fdt' 2>/dev/null | hk_python "$HERE/redact.py" --same-length > "$OUT/fdt.dtb"
 	if [ -s "$OUT/fdt.dtb" ] && command -v dtc >/dev/null 2>&1; then
-		dtc -q -I dtb -O dts "$OUT/fdt.dtb" > "$OUT/phone.dts" 2>/dev/null || warn "dtc gagal"
+		dtc -q -I dtb -O dts "$OUT/fdt.dtb" 2>/dev/null | redact > "$OUT/phone.dts" || warn "dtc gagal"
 	fi
-	[ -s "$OUT/phone.dts" ] && python3 "$HERE/summarize-dt.py" "$OUT" > "$OUT/DEVICE-TREE.md"
+	[ -s "$OUT/phone.dts" ] && hk_python "$HERE/summarize-dt.py" "$OUT" > "$OUT/DEVICE-TREE.md"
 fi
 
 info "analisis"
-python3 "$HERE/analyze.py" "$OUT" > "$OUT/ANALYSIS.md" 2>&1 || warn "analyze.py gagal (lihat ANALYSIS.md)"
+hk_python "$HERE/analyze.py" "$OUT" > "$OUT/ANALYSIS.md" 2>&1 || warn "analyze.py gagal (lihat ANALYSIS.md)"
 
 (cd "$(dirname "$OUT")" && tar czf "$(basename "$OUT").tar.gz" "$(basename "$OUT")")
 ok "siap: $OUT.tar.gz"

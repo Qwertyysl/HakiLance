@@ -66,6 +66,31 @@ class Analyze(unittest.TestCase):
         self.assertEqual(r["last_stage"], "launchd")
         self.assertEqual(r["next_stage"], "backboardd")
 
+    def test_failure_is_not_progress(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = pathlib.Path(d) / "x.log"
+            f.write_text("== mtkloader: x ==\nDarwin Kernel Version 22.5.0\nboard: lancelot (Redmi 9, mt6768)\n"
+                         "still waiting for root device\nlaunchd exited with status 1\n")
+            r = analyze.analyze([f])
+            self.assertEqual(r["last_stage"], "board dikenali")
+            self.assertIn("root_wait", ids(r))
+            self.assertIn("launchd_died", ids(r))
+
+    def test_watchdog_return_is_marked(self):
+        r = analyze.analyze([LOGS / "hang-after-launchd.log"])
+        self.assertTrue(r["returned_by_watchdog"])
+        self.assertIn("oleh watchdog", analyze.markdown(r))
+
+    def test_console_first_and_tail_from_it(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = pathlib.Path(d)
+            (p / "pstore").mkdir()
+            (p / "pstore/console-ramoops-0").write_bytes((LOGS / "good-run.log").read_bytes())
+            (p / "pstore/dmesg-ramoops-0").write_text("android dmesg line\n")
+            r = analyze.analyze([p])
+            self.assertTrue(r["files"][0].endswith("console-ramoops-0"))
+            self.assertIn("watchdog: back to Android", r["tail"][-1])
+
     def test_board_unknown(self):
         r = analyze.analyze([LOGS / "board-unknown.log"])
         self.assertIn("board_unknown", ids(r))
@@ -106,9 +131,26 @@ class Redact(unittest.TestCase):
         for secret in (b"8f3a9c2d11", b"ABCDEF1234", b"861234567890123", b"02:00:aa:bb:cc:dd"):
             self.assertNotIn(secret, out)
 
+    def test_more_identifier_forms(self):
+        src = (b"wifimac=AABBCCDDEEFF\nbt 00-11-22-33-44-55\nimeisv: 3567890123456789\nsn=AB12\n"
+               b"androidboot.serialno=8f3a9c2d11 lone 490154203237518 end\n")
+        out = redact.redact(src)
+        for secret in (b"AABBCCDDEEFF", b"00-11-22-33-44-55", b"3567890123456789", b"AB12", b"8f3a9c2d11",
+                       b"490154203237518"):
+            self.assertNotIn(secret, out, secret)
+
     def test_log_content_kept(self):
-        src = b"[ 12.345678] t=1700000000 pa 0x13fff5fff 0xfffffff007a1b2c4 1234567890123456\n"
+        src = (b"[ 12.345678] t=1700000000 pa 0x13fff5fff 0xfffffff007a1b2c4 1234567890123456\n"
+               b"msm_serial: console enabled\nserial console initialized\ncounter 123456789012345\n"
+               b"xnu-8796.121.2 Darwin Kernel Version 22.5.0\n")
         self.assertEqual(redact.redact(src), src)
+
+    def test_same_length_keeps_size(self):
+        src = b"\x00\x01bootargs\x00androidboot.serialno=8f3a9c2d11 x\x00\xd0\x0d\xfe\xed"
+        out = redact.redact(src, same_length=True)
+        self.assertEqual(len(out), len(src))
+        self.assertNotIn(b"8f3a9c2d11", out)
+        self.assertIn(b"androidboot.serialno=XXXXXXXXXX", out)
 
     def test_binary_passes(self):
         src = bytes(range(256))

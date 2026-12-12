@@ -75,9 +75,21 @@ set +e
 FAKE_LIVE="$dev/mmcblk0p2" "$ROOT/tools/backup/backup.sh" --out "$T/live" --only nvdata > "$T/live.log" 2>&1
 code=$?
 set -e
+# shellcheck disable=SC2016  # an awk program
 check "a partition that keeps changing is LIVE" awk -F'\t' '$1 == "nvdata" && $5 == "LIVE" { f = 1 } END { exit !f }' "$T/live/MANIFEST.tsv"
 check "a LIVE critical partition makes the backup unsafe (exit 2)" test $code -eq 2
 check "and says to read it from recovery" grep -q 'recovery' "$T/live.log"
+
+cp "$B/partitions/nvdata.img" "$T/nvdata-ok.img"
+FAKE_LIVE="$dev/mmcblk0p2" "$ROOT/tools/backup/backup.sh" --out "$B" --only nvdata > "$T/live2.log" 2>&1
+check "a later LIVE read keeps the earlier OK image" cmp -s "$B/partitions/nvdata.img" "$T/nvdata-ok.img"
+check "... sets the changing read aside" test -f "$B/partitions/nvdata.img.live"
+# shellcheck disable=SC2016  # an awk program
+check "... and keeps nvdata OK in the manifest" awk -F'\t' '$1 == "nvdata" && $5 == "OK" { f = 1 } END { exit !f }' "$B/MANIFEST.tsv"
+check "... with the right checksum" bash -c "cd '$B' && sha256sum -c --quiet SHA256SUMS"
+rm -f "$B/partitions/nvdata.img.live"
+# the fake "Android" wrote to nvdata: put back what the backup holds, as later tests compare against it
+cp "$T/nvdata-ok.img" "$dev/mmcblk0p2"
 
 HAKIOS_DIAG_DIR="$T/diag" HAKIOS_PSTORE="$T/none" "$ROOT/tools/diag/preflight.sh" --backup "$B" > "$T/pre.log" 2>&1 || true
 check "preflight accepts the good backup" grep -q '^PASS  backup' "$T/pre.log"
@@ -96,8 +108,16 @@ check "restore refuses without the typed name" bash -c "! (echo no | '$ROOT/tool
 check "nvram still wiped after refusal" bash -c "! cmp -s '$B/partitions/nvram.img' '$dev/mmcblk0p1'"
 check "restore writes nvram back" bash -c "echo nvram | '$ROOT/tools/backup/restore.sh' '$B' nvram"
 check "nvram restored byte for byte" cmp -s "$B/partitions/nvram.img" "$dev/mmcblk0p1"
+check "restore kept the partition's state before writing" bash -c "ls '$B'/pre-restore/nvram-*.img >/dev/null"
 check "restore removes its copy on the phone" test ! -f "$FAKE_PHONE/tmp/hakios-restore-nvram.img"
 check "restore of an identical partition writes nothing" bash -c "'$ROOT/tools/backup/restore.sh' '$B' nvram < /dev/null"
+head -c 4096 /dev/zero | dd of="$dev/mmcblk0p2" conv=notrunc 2>/dev/null # "nvdata wiped"
+check "restore refuses nvdata while Android runs" bash -c "! (echo nvdata | '$ROOT/tools/backup/restore.sh' '$B' nvdata 2>/dev/null)"
+check "restore writes nvdata from recovery" bash -c "echo nvdata | FAKE_STATE=recovery '$ROOT/tools/backup/restore.sh' '$B' nvdata >/dev/null 2>&1"
+check "nvdata restored" cmp -s "$B/partitions/nvdata.img" "$dev/mmcblk0p2"
+head -c 4096 /dev/zero | dd of="$dev/mmcblk0p1" conv=notrunc 2>/dev/null
+check "restore refuses a backup of another phone" bash -c "! (echo nvram | FAKE_SERIAL=OTHER '$ROOT/tools/backup/restore.sh' '$B' nvram 2>/dev/null)"
+check "... and wrote nothing" bash -c "! cmp -s '$B/partitions/nvram.img' '$dev/mmcblk0p1'"
 check "restore refuses the partition table" bash -c "! (echo gpt_head | '$ROOT/tools/backup/restore.sh' '$B' gpt_head 2>/dev/null)"
 check "restore refuses a corrupt image" bash -c "! (echo lk | '$ROOT/tools/backup/restore.sh' '$T/broken' lk 2>/dev/null)"
 

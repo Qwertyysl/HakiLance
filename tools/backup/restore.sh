@@ -35,23 +35,42 @@ ok "imej utuh: $NAME, $(human "$bytes")"
 hk_find_adb
 hk_pick_device
 hk_require_root
-want=$(awk -F= '$1 == "ro.product.device" { print $2 }' "$DIR/device-info.txt" 2>/dev/null || true)
+info_val() { awk -F= -v k="$1" '$1 == k { print substr($0, length(k) + 2) }' "$DIR/device-info.txt" 2>/dev/null || true; }
+want=$(info_val ro.product.device)
 have=$(hk_prop ro.product.device)
 if [ -n "$want" ] && [ -n "$have" ] && [ "$want" != "$have" ]; then
 	die "backup dari '$want', phone ini '$have'"
 fi
-byname=$(awk -F= '$1 == "byname" { print $2 }' "$DIR/device-info.txt" 2>/dev/null || true)
+# The same phone, not just the same model: IMEI/calibration data belongs to one phone only.
+want=$(info_val serial_sha256)
+if [ -n "$want" ]; then
+	have=$(printf '%s' "$(hk_prop ro.serialno)" | sha256_stdin)
+	[ "$have" = "$want" ] || die "backup ini dari phone LAIN (nombor siri berbeza). Data IMEI tidak boleh dipindah antara phone."
+	ok "phone yang sama dengan backup"
+else
+	warn "backup lama tanpa serial_sha256: tidak dapat sahkan ini phone yang sama"
+fi
+
+byname=$(info_val byname)
 [ -n "$byname" ] || byname=/dev/block/by-name
 hk_safe_path "$byname" || die "byname tidak sah dalam device-info.txt"
 target=$(hk_root_sh "readlink -f $byname/$NAME 2>/dev/null" | head -n 1)
 hk_safe_path "$target" || die "partition $NAME tidak dijumpai pada phone"
 size=$(hk_root_sh "blockdev --getsize64 $target 2>/dev/null" | head -n 1)
 [ "$size" = "$bytes" ] || die "$NAME pada phone $size bait, imej $bytes bait: tidak sepadan"
-if hk_root_sh "cat /proc/mounts 2>/dev/null" | awk '{ print $1 }' | grep -qxF "$target"; then
-	die "$target sedang di-mount. Boot ke recovery (TWRP/OrangeFox) dan cuba lagi."
+
+# Never under a mounted file system. Android names mounts by fstab path (/dev/block/platform/.../by-name/nvdata),
+# so every mount source is resolved on the phone and compared with the partition's own device.
+case " $HK_MOUNTED_IN_ANDROID " in
+*" $NAME "*) hk_in_recovery || die "$NAME di-mount oleh Android. Boot ke recovery (TWRP/OrangeFox), kemudian ulang." ;;
+esac
+# shellcheck disable=SC2016  # the $ are for the phone's shell
+mounted=$(hk_root_sh 'for s in $(cut -d" " -f1 /proc/mounts); do readlink -f "$s" 2>/dev/null; done')
+if printf '%s\n' "$mounted" | grep -qxF "$target"; then
+	die "$target sedang di-mount. Boot ke recovery dan cuba lagi."
 fi
-if hk_root_sh "cat /proc/mounts 2>/dev/null" | awk '{ print $1 }' | grep -qxF "$byname/$NAME"; then
-	die "$NAME sedang di-mount. Boot ke recovery dan cuba lagi."
+if hk_root_sh 'ls /sys/block/*/slaves/ 2>/dev/null' | grep -qxF "${target##*/}"; then
+	die "$target dipakai oleh device-mapper (dm-*). Boot ke recovery dan cuba lagi."
 fi
 
 current=$(hk_root_sh "sha256sum $target" | awk '{ print $1 }')
@@ -60,7 +79,17 @@ if [ "$current" = "$sha" ]; then
 	exit 0
 fi
 
-printf '\nAKAN MENULIS %s (%s) ke %s pada phone %s.\n' "$IMG" "$(human "$bytes")" "$target" "$HK_SERIAL" >&2
+# What is on the phone now is kept first: if the backup turns out to be the wrong one, this is the way back.
+SAVE="$DIR/pre-restore/$NAME-$(date +%Y%m%d-%H%M%S).img"
+mkdir -p "$DIR/pre-restore"
+hk_root_exec_out "dd if=$target bs=1048576 2>/dev/null" > "$SAVE" || true
+if [ "$(host_size "$SAVE")" != "$bytes" ] || [ "$(host_sha256 "$SAVE")" != "$current" ]; then
+	rm -f "$SAVE"
+	die "salinan keadaan semasa $NAME gagal: tiada apa ditulis"
+fi
+ok "keadaan semasa $NAME disimpan: $SAVE"
+
+printf '\nAKAN MENULIS %s (%s) ke %s pada phone %s.\n' "$IMG" "$(human "$bytes")" "$target" "$(hk_mask "$HK_SERIAL")" >&2
 printf 'Taip nama partition (%s) untuk teruskan, apa-apa lain untuk batal: ' "$NAME" >&2
 read -r answer
 [ "$answer" = "$NAME" ] || die "dibatalkan"
@@ -68,12 +97,12 @@ read -r answer
 hk_safe_path "$HK_REMOTE_TMP" || die "HAKIOS_REMOTE_TMP tidak sah"
 TMP="$HK_REMOTE_TMP/hakios-restore-$NAME.img"
 trap 'hk_root_sh "rm -f $TMP" >/dev/null 2>&1 || true' EXIT
-hk_adb push "$IMG" "$TMP" >/dev/null
+hk_adb push "$(hk_host_path "$IMG")" "$TMP" >/dev/null
 [ "$(hk_root_sh "sha256sum $TMP" | awk '{ print $1 }')" = "$sha" ] || die "salinan di phone rosak, tiada apa ditulis"
 hk_root_sh "dd if=$TMP of=$target bs=1048576 conv=fsync 2>&1; sync" >&2
 after=$(hk_root_sh "sha256sum $target" | awk '{ print $1 }')
 if [ "$after" = "$sha" ]; then
 	ok "$NAME dipulihkan dan disahkan. Reboot phone."
 else
-	die "$NAME selepas ditulis BERBEZA dengan backup. JANGAN reboot; cuba sekali lagi dan simpan output ini."
+	die "$NAME selepas ditulis BERBEZA dengan backup. JANGAN reboot; cuba sekali lagi. Keadaan sebelum: $SAVE"
 fi

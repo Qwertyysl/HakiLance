@@ -11,8 +11,14 @@ if [ -n "${FAKE_LIVE:-}" ] && [[ "$*" == *"$FAKE_LIVE "* ]]; then
 	date +%s%N | dd of="$FAKE_LIVE" bs=1 seek=7 conv=notrunc 2>/dev/null
 fi
 case $cmd in
-devices) printf 'List of devices attached\r\nFAKE123\tdevice\r\n\r\n' ;;
-get-state) echo device ;;
+devices)
+	printf 'List of devices attached\r\n'
+	case ${FAKE_STATE:-device} in
+	device | recovery | unauthorized) printf 'FAKE123\t%s\r\n' "${FAKE_STATE:-device}" ;;
+	esac
+	printf '\r\n'
+	;;
+get-state) echo "${FAKE_STATE:-device}" ;;
 push) cp "$1" "$2"; echo "$1: 1 file pushed." ;;
 shell) PATH="$BIN:$PATH" sh -c "$*" | sed 's/$/\r/' ;; # adb with a pty ends lines with CR
 exec-out)

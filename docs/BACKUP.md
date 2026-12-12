@@ -35,43 +35,46 @@ ini sudah menghalang `backup/` daripada di-commit, dan CI (`tools/validate.py`) 
 
 ---
 
-## Langkah 2: Pasang alat pada komputer
+## Langkah 2: Pasang alat pada komputer (Windows)
 
-Pilih satu sistem:
+Semua alat dalam repo ini ialah skrip bash. Di Windows ia dijalankan dalam **Git Bash** (datang bersama Git for
+Windows), dengan `adb.exe` dan `fastboot.exe` Windows yang biasa.
 
-**Linux (Ubuntu/Debian):**
-```sh
-sudo apt update
-sudo apt install adb fastboot python3 git device-tree-compiler
-```
+1. **Git for Windows**: muat turun dari git-scm.com, pasang dengan pilihan lalai. Ini memberi *Git Bash*.
+2. **Python 3**: muat turun dari python.org (3.8 atau lebih baru). Semasa memasang, **tanda "Add python.exe to
+   PATH"**. Jangan guna versi Microsoft Store.
+3. **Android SDK Platform-Tools**: muat turun *SDK Platform-Tools for Windows* dari laman Android Developers.
+   Extract ke `C:\platform-tools`. Tambah folder itu ke PATH: *Start → "Edit the system environment variables" →
+   Environment Variables → Path → Edit → New → `C:\platform-tools`*.
+4. **Pemacu USB**: pasang *Google USB Driver* (atau pemacu Xiaomi). Tanpanya `adb devices` atau `fastboot devices`
+   kosong walaupun kabel bersambung.
+5. Tutup dan buka semula Git Bash (supaya PATH baru dibaca), kemudian semak:
+   ```sh
+   adb version
+   fastboot --version
+   python --version        # 3.8 atau lebih baru
+   ```
 
-**macOS** (dengan [Homebrew](https://brew.sh)):
-```sh
-brew install android-platform-tools python git dtc
-```
+`dtc` (device tree compiler) tidak ada untuk Windows dengan mudah: itu tidak mengapa. `collect.sh` tetap menyimpan
+device tree dalam bentuk binari (`fdt.dtb`), dan ia boleh ditukar ke teks kemudian di mana-mana mesin Linux.
 
-**Windows:** guna WSL (Ubuntu) untuk skrip, dan adb Windows untuk USB:
-1. Pasang WSL: buka PowerShell sebagai Administrator, `wsl --install`, restart.
-2. Muat turun *SDK Platform-Tools for Windows* dari laman Android Developers, extract ke `C:\platform-tools`,
-   tambah folder itu ke PATH Windows.
-3. Dalam Ubuntu (WSL): `sudo apt install python3 git device-tree-compiler`.
-4. Skrip akan jumpa `adb.exe` sendiri. Semak dalam WSL: `adb.exe devices`.
+Linux atau macOS juga boleh. Linux: `sudo apt install adb fastboot python3 git device-tree-compiler`. macOS:
+`brew install android-platform-tools python git dtc`. WSL juga disokong dengan `adb.exe` Windows.
 
-Semak:
-```sh
-adb version
-fastboot --version      # Windows/WSL: fastboot.exe --version
-python3 --version       # 3.8 atau lebih baru
-```
+**Semua arahan dalam dokumen ini ditaip dalam Git Bash**, bukan Command Prompt atau PowerShell.
 
 ---
 
 ## Langkah 3: Dapatkan repo ini
 
+Dalam Git Bash:
 ```sh
+cd ~
 git clone https://github.com/<akaun-kau>/hakios-lancelot.git
 cd hakios-lancelot
 ```
+Repo ini memaksa hujung baris LF (`.gitattributes`). Jika satu skrip pernah gagal dengan `$'\r': command not found`,
+fail itu disimpan dengan CRLF: padam folder `hakios-lancelot` dan clone semula.
 
 ---
 
@@ -117,8 +120,9 @@ Port lancelot memerlukan root (untuk membaca partition dan log), dan imej `boot`
    adb devices                     # mesti tunjuk:  XXXXXXXX    device
    adb shell su -c id              # phone tunjuk dialog Magisk: GRANT untuk "Shell"
    ```
-   Jawapan mesti mengandungi `uid=0(root)`. Jika `su: not found`, cuba `adb shell /debug_ramdisk/su -c id`
-   (skrip mencuba kedua-duanya sendiri).
+   Jawapan mesti mengandungi `uid=0(root)`. Jika `su: not found`, cuba
+   `MSYS_NO_PATHCONV=1 adb shell /debug_ramdisk/su -c id` (dalam Git Bash, `MSYS_NO_PATHCONV=1` menghalang laluan
+   phone ditukar menjadi laluan Windows; skrip repo ini melakukannya sendiri dan mencuba kedua-dua `su`).
 
 ---
 
@@ -129,7 +133,8 @@ tools/diag/preflight.sh
 ```
 
 Setiap baris PASS / WARN / FAIL. Pada tahap ini `FAIL backup` adalah **dijangka** (belum ada backup).
-Betulkan FAIL yang lain dahulu (bootloader, root, model). Untuk `/data kosong`, WARN di bawah 8 GiB bermakna
+Betulkan FAIL yang lain dahulu (bootloader, root, model). `WARN bootloader ... root berfungsi` bermakna Magisk
+menyembunyikan status unlock: sahkan dalam FASTBOOT dengan `fastboot getvar unlocked` (mesti `yes`). Untuk `/data kosong`, WARN di bawah 8 GiB bermakna
 kosongkan ruang sebelum langkah port nanti, bukan sekarang.
 
 ---
@@ -153,14 +158,16 @@ Cas bateri ke 50 % atau lebih. Hidupkan **mod kapal terbang** (supaya Android ku
    - `BACKUP BELUM SELAMAT` (exit 2) → lihat baris `[!]` di atasnya:
      - **LIVE**: partition berubah semasa dibaca (Android sedang menulis). Ulang hanya partition itu, dalam mod
        kapal terbang: `tools/backup/backup.sh --out backup/<folder-tadi> --only nvdata,nvcfg`
-       (partition yang sudah OK dalam folder itu tidak dibaca semula). Jika masih LIVE, buat dari recovery
+       Dalam folder yang sama, setiap partition disemak semula dengan SHA-256 phone, tetapi hanya yang berubah
+       dipindahkan semula. Imej OK dari larian sebelum ini **tidak pernah diganti** oleh bacaan LIVE (bacaan itu
+       disimpan sebagai `<nama>.img.live`). Jika masih LIVE, buat dari recovery
        (TWRP/OrangeFox lancelot), di mana partition itu tidak di-mount: skrip berfungsi sama dalam recovery.
      - **FAIL**: pemindahan rosak berulang kali. Tukar kabel/port USB (USB 2.0 lebih stabil), ulang.
 4. (Disyorkan, sekali sahaja) termasuk `super`, ~9 GB, lebih kurang 10-20 minit:
    ```sh
    tools/backup/backup.sh --out backup/<folder-tadi> --with-super
    ```
-   Partition yang sudah OK tidak dibaca semula; hanya `super` ditambah.
+   Partition yang tidak berubah tidak dipindahkan semula; `super` ditambah ke folder yang sama.
 
 `userdata` tidak dibaca kecuali dengan `--with-userdata` (ia disulitkan dan besar; data peribadi sudah kau simpan di
 langkah 1).
@@ -196,21 +203,27 @@ Tiada FAIL = sedia untuk mula kerja port. Simpan output; ia juga ditulis ke `dia
 
 Mulakan dengan cara paling ringan. Folder `B` di bawah ialah folder backup kau.
 
-**Phone tak boot / bootloop selepas larian HakiOS** (kes paling biasa: `boot` ditulis oleh port):
+**Phone tak boot / bootloop selepas larian HakiOS** (kes paling biasa: `boot` ditulis oleh port): phone ke
+FASTBOOT (Volume Bawah + Power), kemudian
 ```sh
-# phone ke FASTBOOT: Volume Bawah + Power
-fastboot flash boot B/partitions/boot.img
-fastboot reboot
+tools/doctor/doctor.sh
 ```
+dan pilih "pulihkan boot dari backup". Doktor menyemak SHA-256 imej dengan backup sebelum `fastboot flash boot`.
+Panduan penuh doktor: [DOCTOR.md](DOCTOR.md).
 
-**IMEI hilang / tiada signal** (selepas Android boot semula):
+**IMEI hilang / tiada signal**: mula dengan `tools/doctor/doctor.sh` dalam Android (ia membandingkan setiap
+partition dengan backup dan menunjukkan yang berbeza). Kemudian, dari recovery:
 ```sh
 tools/backup/restore.sh B nvdata
 tools/backup/restore.sh B nvram
 ```
-Skrip memeriksa imej (saiz dan SHA-256), model phone, saiz partition, dan **menolak jika partition sedang di-mount**:
-dalam kes itu boot ke recovery (TWRP/OrangeFox) dan jalankan semula dari situ. Kau perlu menaip nama partition untuk
-mengesahkan. Selepas menulis, ia membaca semula dan membandingkan.
+`nvdata` (dan `nvcfg`, `persist`, `protect1`, `protect2`) di-mount oleh Android: `restore.sh` hanya menulisnya
+dari **recovery** (TWRP/OrangeFox). Sebelum menulis apa-apa, skrip memeriksa:
+- imej utuh (saiz dan SHA-256) dan berstatus OK dalam backup;
+- phone ini **phone yang sama** dengan backup (cincangan nombor siri), bukan sekadar model yang sama;
+- saiz partition sama tepat, dan ia tidak di-mount atau dipakai device-mapper;
+- kemudian ia **menyimpan keadaan semasa partition** ke `B/pre-restore/` (jalan pulang jika backup itu salah),
+  minta kau taip nama partition, menulis, dan membaca semula untuk membandingkan.
 
 **Partition lain** (`persist`, `nvcfg`, `protect1`, `protect2`, `proinfo`, `lk`, `dtbo`, `vbmeta`...): sama,
 `tools/backup/restore.sh B <nama>`.

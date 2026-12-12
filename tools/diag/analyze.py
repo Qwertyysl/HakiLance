@@ -35,7 +35,9 @@ def log_files(paths):
         elif p.is_dir():
             pst = p / "pstore"
             if pst.is_dir():
-                out += sorted(f for f in pst.iterdir() if f.is_file() and f.name != "LISTING.txt")
+                # the console log first: it is XNU's own; pmsg/dmesg records come after
+                out += sorted((f for f in pst.iterdir() if f.is_file() and f.name != "LISTING.txt"),
+                              key=lambda f: (not f.name.startswith("console"), f.name))
             out += sorted(p.glob("*.log"))
         else:
             raise FileNotFoundError(p)
@@ -66,8 +68,12 @@ def analyze(paths, rules_file=None):
                    "tahan butang kuasa lama: reset keras memadam RAM. Semak pstore dengan preflight.sh."})
         return report
 
+    # A line that reports a failure ("launchd exited", "still waiting for root device") is not progress.
+    failing = [r["rx"] for r in rules if r["severity"] in ("critical", "high", "medium")]
+    progress_lines = [x for x in content if not any(rx.search(x[2]) for rx in failing)]
     for st in stages:
-        hit = next((x for x in content if st["rx"].search(x[2])), None)
+        lines_for = content if st["id"] == "return" else progress_lines
+        hit = next((x for x in lines_for if st["rx"].search(x[2])), None)
         report["stages"].append({"id": st["id"], "label": st["label"], "reached": hit is not None,
                                  "at": f"{hit[0]}:{hit[1]}" if hit else None})
     # How far the boot got: "return" is left out, since a run that failed returns too.
@@ -96,7 +102,11 @@ def analyze(paths, rules_file=None):
     ba = next((x for x in content if BOOTARGS.search(x[2])), None)
     if ba:
         report["boot_args"] = ba[2].strip()[:300]
-    report["tail"] = [t[2].rstrip()[:200] for t in content[-30:]]
+    first = content[0][0]  # the first file read: the console log when there is one
+    own = [x for x in content if x[0] == first]
+    report["tail"] = [t[2].rstrip()[:200] for t in own[-30:]]
+    report["tail_file"] = first
+    report["returned_by_watchdog"] = any(f["id"] == "watchdog_hang" for f in report["findings"])
     return report
 
 
@@ -113,7 +123,13 @@ def markdown(r):
         if r["last_stage"]:
             nxt = f"; tidak sampai: **{r['next_stage']}**" if r["next_stage"] else ""
             out.append(f"Peringkat terakhir: **{r['last_stage']}**{nxt}.")
-            out.append("Kembali ke Android: " + ("ya" if r["returned"] else "**tidak** (phone tergantung atau reset keras)"))
+            if not r["returned"]:
+                back = "**tidak** (phone tergantung atau reset keras)"
+            elif r.get("returned_by_watchdog"):
+                back = "ya, tetapi oleh watchdog selepas XNU tergantung"
+            else:
+                back = "ya"
+            out.append("Kembali ke Android: " + back)
         else:
             out.append("Tiada peringkat dikenali dalam log.")
         out.append("")
@@ -137,7 +153,7 @@ def markdown(r):
     if r["panic"]:
         out += ["## Panic", "", "```"] + r["panic"] + ["```", ""]
     if r["tail"]:
-        out += ["## 30 baris terakhir", "", "```"] + r["tail"] + ["```", ""]
+        out += [f"## 30 baris terakhir ({r.get('tail_file', '')})", "", "```"] + r["tail"] + ["```", ""]
     return "\n".join(out)
 
 

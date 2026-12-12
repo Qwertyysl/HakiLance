@@ -14,6 +14,12 @@ HK_SERIAL=${HAKIOS_SERIAL:-}
 HK_SU=""
 HK_ROOT_MODE=""
 
+# Which kind of host: Git Bash / MSYS2 on Windows ("gitbash"), WSL ("wsl"), or plain Linux/macOS ("unix").
+case $(uname -s 2>/dev/null) in
+MINGW* | MSYS* | CYGWIN*) HK_HOST=gitbash ;;
+*) if grep -qi microsoft /proc/version 2>/dev/null; then HK_HOST=wsl; else HK_HOST=unix; fi ;;
+esac
+
 info() { printf '[*] %s\n' "$*" >&2; }
 ok()   { printf '[ok] %s\n' "$*" >&2; }
 warn() { printf '[!] %s\n' "$*" >&2; }
@@ -31,18 +37,46 @@ hk_find_adb() {
 	fi
 }
 
-# adb, aimed at the chosen phone once one is chosen.
+# adb, aimed at the chosen phone once one is chosen. MSYS_NO_PATHCONV: Git Bash must not turn the phone's paths
+# (/data/local/tmp, /debug_ramdisk/su, /dev/block/...) into Windows ones; local files go through hk_host_path.
 hk_adb() {
 	if [ -n "$HK_SERIAL" ]; then
-		"$ADB" -s "$HK_SERIAL" "$@"
+		MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "$ADB" -s "$HK_SERIAL" "$@"
 	else
-		"$ADB" "$@"
+		MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "$ADB" "$@"
 	fi
 }
 
+# A file on this computer, as the adb/fastboot program can open it: a Windows path for adb.exe under Git Bash or WSL.
+hk_host_path() {
+	case $HK_HOST in
+	gitbash) cygpath -w "$1" ;;
+	wsl) case $ADB in *.exe) wslpath -w "$1" ;; *) printf '%s' "$1" ;; esac ;;
+	*) printf '%s' "$1" ;;
+	esac
+}
+
+# Python 3.8+: python3, python or the Windows launcher "py -3". The Microsoft Store's python3 stub prints a message
+# and fails, so each candidate is run, not just looked up.
+HK_PY=()
+hk_find_python() {
+	[ ${#HK_PY[@]} -eq 0 ] || return 0
+	local c
+	for c in python3 python "py -3"; do
+		# shellcheck disable=SC2086  # "py -3" is a command and its argument
+		if $c -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then
+			read -r -a HK_PY <<< "$c"
+			return 0
+		fi
+	done
+	die "Python 3.8+ tidak dijumpai. Windows: pasang dari python.org (tanda 'Add python.exe to PATH')."
+}
+hk_python() { hk_find_python; "${HK_PY[@]}" "$@"; }
+
 # A shell command on the phone whose output is text: CRs stripped (adb.exe, old adb with a pty).
+# stdin is closed: adb would otherwise eat what the user types at a later prompt.
 hk_sh() {
-	hk_adb shell "$@" | tr -d '\r'
+	hk_adb shell "$@" < /dev/null | tr -d '\r'
 }
 
 # Choose the phone: HAKIOS_SERIAL if given, else the only one connected in Android or recovery.
@@ -75,6 +109,8 @@ hk_find_root() {
 	if [ "$out" = 0 ]; then
 		HK_SU=""
 		HK_ROOT_MODE="adbd"
+		# In recovery /data may be encrypted or not mounted: work in /tmp (a RAM disk there) instead.
+		if [ -z "${HAKIOS_REMOTE_TMP:-}" ] && hk_in_recovery; then HK_REMOTE_TMP=/tmp; fi
 		return 0
 	fi
 	for c in ${HAKIOS_SU:-} /debug_ramdisk/su su /system/bin/su /system/xbin/su /sbin/su; do
@@ -107,9 +143,25 @@ hk_root_cmd() {
 hk_root_sh() { hk_sh "$(hk_root_cmd "$1")"; }
 
 # Binary-safe output of CMD run as root (exec-out has no pty, so no CR/LF rewriting).
-hk_root_exec_out() { hk_adb exec-out "$(hk_root_cmd "$1")"; }
+hk_root_exec_out() { hk_adb exec-out "$(hk_root_cmd "$1")" < /dev/null; }
 
 hk_prop() { hk_sh "getprop $1" | head -n 1; }
+
+hk_in_recovery() {
+	[ "$(hk_adb get-state 2>/dev/null < /dev/null | tr -d '\r')" = recovery ] || [ "$(hk_prop ro.bootmode)" = recovery ]
+}
+
+# Only the end of a serial number, for reports meant to be shared.
+hk_mask() { printf '...%s' "$(printf '%s' "$1" | tail -c 4)"; }
+
+# What must be backed up, and intact, before the first HakiOS run: IMEI and calibration (nvram, nvdata, nvcfg,
+# protect1/2, proinfo, persist), the boot chain (preloader in emmc_boot0, lk, boot, vbmeta, dtbo, seccfg, recovery,
+# md1img) and the partition table (gpt_head, gpt_tail).
+# shellcheck disable=SC2034  # used by the scripts that source this file
+HK_CRITICAL="gpt_head gpt_tail emmc_boot0 nvram nvdata nvcfg persist proinfo protect1 protect2 seccfg lk boot vbmeta dtbo recovery md1img"
+# Partitions with a file system Android mounts: written only from recovery.
+# shellcheck disable=SC2034
+HK_MOUNTED_IN_ANDROID="nvdata nvcfg persist protect1 protect2 metadata cache userdata"
 
 host_sha256() {
 	if command -v sha256sum >/dev/null 2>&1; then
@@ -119,6 +171,10 @@ host_sha256() {
 	else
 		die "sha256sum/shasum tiada pada komputer ini"
 	fi
+}
+
+sha256_stdin() {
+	if command -v sha256sum >/dev/null 2>&1; then sha256sum | awk '{ print $1 }'; else shasum -a 256 | awk '{ print $1 }'; fi
 }
 
 host_size() { wc -c < "$1" | tr -d ' '; }

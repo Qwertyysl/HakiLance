@@ -1,15 +1,51 @@
 {
   "_comment": "Known log patterns of a HakiOS run on MediaTek (mtkloader -> XNU -> iOS user space). Each rule: what it usually means and what to try. Heuristics, not proof: analyze.py prints the matching lines so a person can judge. Add a rule whenever a problem is understood (docs/DIAG.md, 'Menambah peraturan').",
   "stages": [
-    {"id": "loader",      "label": "mtkloader mula",              "regex": "== mtkloader|mtkloader:"},
-    {"id": "xnu",         "label": "XNU mula",                    "regex": "Darwin Kernel Version|xnu-\\d+|Kernel UUID|vm_page_bootstrap"},
-    {"id": "board",       "label": "board dikenali",              "regex": "board: \\w+ \\("},
-    {"id": "smp",         "label": "core lain dihidupkan (PSCI)", "regex": "psci: (core|cpu) \\d+.*(on|up|started)|cpu\\d+ (up|started)"},
-    {"id": "root",        "label": "root (xnusys/RAM disk) dijumpai", "regex": "BSD root: |rooting from|emmc: .*APFS|root device"},
-    {"id": "launchd",     "label": "launchd",                     "regex": "launchd"},
-    {"id": "backboardd",  "label": "backboardd",                  "regex": "backboardd"},
-    {"id": "springboard", "label": "SpringBoard",                 "regex": "SpringBoard"},
-    {"id": "return",      "label": "kembali ke Android",          "regex": "XNU returned to mtkloader|watchdog: back to Android|XNU ran until the watchdog reset"}
+    {
+      "id": "loader",
+      "label": "mtkloader mula",
+      "regex": "== mtkloader|mtkloader:"
+    },
+    {
+      "id": "xnu",
+      "label": "XNU mula",
+      "regex": "Darwin Kernel Version|xnu-\\d+|Kernel UUID|vm_page_bootstrap"
+    },
+    {
+      "id": "board",
+      "label": "board dikenali",
+      "regex": "board: \\w+ \\("
+    },
+    {
+      "id": "smp",
+      "label": "core lain dihidupkan (PSCI)",
+      "regex": "psci: (core|cpu) \\d+.*(on|up|started)|cpu\\d+ (up|started)"
+    },
+    {
+      "id": "root",
+      "label": "root (xnusys/RAM disk) dijumpai",
+      "regex": "BSD root: |rooting from|emmc: .*APFS container (found|in)|mounted root"
+    },
+    {
+      "id": "launchd",
+      "label": "launchd",
+      "regex": "launchd"
+    },
+    {
+      "id": "backboardd",
+      "label": "backboardd",
+      "regex": "backboardd"
+    },
+    {
+      "id": "springboard",
+      "label": "SpringBoard",
+      "regex": "SpringBoard"
+    },
+    {
+      "id": "return",
+      "label": "kembali ke Android",
+      "regex": "XNU returned to mtkloader|watchdog: back to Android|XNU ran until the watchdog reset"
+    }
   ],
   "rules": [
     {

@@ -23,7 +23,7 @@ jobs:
       - name: Package consistent, no vendor/Apple/backup files committed
         run: python3 tools/validate.py
       - name: shellcheck
-        run: shellcheck tools/*/*.sh tests/*.sh tests/fakephone/adb tests/fakephone/bin/*
+        run: shellcheck tools/*/*.sh tests/*.sh tests/fakephone/adb tests/fakephone/fastboot tests/fakephone/bin/*
       - name: Python compiles
         run: python3 -m py_compile tools/*.py tools/diag/*.py tests/*.py
       - name: analyze.py and redact.py
@@ -32,3 +32,5 @@ jobs:
         run: bash tests/test-backup.sh
       - name: preflight, collect (fake phone)
         run: bash tests/test-diag-tools.sh
+      - name: doctor in every phone state (fake phone)
+        run: bash tests/test-doctor.sh

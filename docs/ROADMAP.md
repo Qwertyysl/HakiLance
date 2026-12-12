@@ -1,63 +1,29 @@
 # Pelan port: HakiOS atas lancelot
 
-Setiap fasa ada "siap bila". Fasa 0-1 boleh buat hari ini. Fasa 2-3 ialah kerja besar yang belum ada sesiapa buat
-untuk MediaTek dalam HakiOS: itulah sebab port ni "gila".
+## Apa yang sudah wujud di luar repo ini
 
-## Kenapa lancelot susah berbanding POCO X5 Pro
+- Upstream [oosexgang/hakios-xnu-kernel](https://github.com/oosexgang/hakios-xnu-kernel), branch **`mtk`**: platform
+  MediaTek untuk MT6768 (Infinix Hot 20 X6826B): `mtkloader` (loader bare-metal di hadapan kernel Android dalam
+  `boot`), pemandu XNU (eMMC MSDC, Mali-G52, PMIC MT6358, SCP, CONNSYS), dan alat larian. Lesen MIT + APSL 2.0.
+- Port lancelot pihak lain (RichkovGit/hakios-lancelot) dan Redmi Note 9 (Yousef13710/IOS-for-Merlinx), sebagai
+  rujukan sahaja. Status yang mereka dakwa belum disahkan di sini.
 
-| | POCO X5 Pro (sudah boot) | Redmi 9 lancelot |
-| --- | --- | --- |
-| SoC | Snapdragon 778G (SM7325) | Helio G80 (MT6768) |
-| Bootloader | Qualcomm ABL, ada UEFI (Mu-Silicium / OpenDuet) | MediaTek preloader + LK, **tiada UEFI** |
-| Platform dalam kernel HakiOS | Ada | **Tiada**: GIC/timer mungkin generik, tapi clock, pin, PMIC (MT6358 pwrap), eMMC (MSDC) semua baru |
-| Storan | UFS (driver HakiOS ada) | eMMC (perlu driver baru, atau baca melalui EFI dulu) |
-| GPU | Adreno 642L (Arcturus engine) | Mali-G52 MC2: **tiada driver**, render software sahaja (`gpu=0`) |
-| RAM | 6-8 GB | 3-4 GB: iOS 26/27 mungkin sesak; mula dengan RAM disk kecil |
+## Fasa
 
-## Fasa 0: Sedia phone
+| Fasa | Apa | Siap bila | Keadaan |
+| --- | --- | --- | --- |
+| 0 | Alat keselamatan: backup, verify, restore, doktor, preflight, collect, analyze | Semua ujian lulus dalam CI | **Siap** (belum diuji atas phone sebenar) |
+| 1 | Phone sedia: unlock, Magisk, backup disahkan di dua tempat | `preflight.sh` tiada FAIL | Giliran kau: [BACKUP.md](BACKUP.md) |
+| 2 | Bawa masuk asas `mtk` upstream ke repo ini (bukan fork), dengan kredit dan lesen | Loader dan kernel dibina dalam CI / pada mesin kau | Seterusnya |
+| 3 | Lapisan lancelot: nama board, peta memori RAM 4 GB (dan 3 GB), sentuh FocalTech FT8719P, alamat framebuffer LK, `boot` satu slot | `analyze.py`: board dikenali, launchd | |
+| 4 | Larian pertama: `cpus=1`, semua ciri off, RAM disk | SpringBoard, render perisian, kembali ke Android | |
+| 5 | Satu demi satu: semua core, eMMC root (`xnusys`), GPU Mali, bateri, sensor, Wi-Fi/BT | Setiap satu dengan log `collect.sh` sebagai bukti | |
 
-- Unlock bootloader (Mi Unlock). **Backup** dulu: `nvram`, `nvdata`, `persist`, `proinfo` (IMEI dalam sana).
-- Pastikan `fastboot boot boot.img` diterima LK lancelot (sesetengah LK MediaTek tolak `boot` tanpa flash). Uji
-  dengan boot.img stok/TWRP dahulu.
-
-Siap bila: `fastboot boot` sesuatu imej berjaya dan reboot kembali ke Android.
-
-## Fasa 1: Dump
-
-`scripts/dump-lancelot.sh`, lepas tu tukar setiap `verify` dalam `platform/mt6768/mt6768.json` kepada nilai sebenar
-dari `dump/SUMMARY.md` (alamat GIC, UART, frekuensi timer, kaedah PSCI, alamat eMMC).
-
-Siap bila: tiada `verify` lagi dalam `mt6768.json`, dan `scripts/validate.py` lulus.
-
-## Fasa 2: EFI atas lancelot
-
-`loader.efi` HakiOS jalan di bawah UEFI. Pilihan, dari paling realistik:
-
-1. **U-Boot dengan EFI** untuk MT6768, di-chainload oleh LK (`fastboot boot`). U-Boot mainline ada MT8183/MT8195;
-   MT6768 perlu board baru: UART + simple-framebuffer (framebuffer yang LK tinggalkan) + RAM. Itu cukup untuk EFI.
-2. Port Mu-Silicium/OpenDuet ke MediaTek (lebih berat: semua dibina untuk ABL Qualcomm).
-
-Siap bila: `loader.efi` (artifak workflow `kernel`) jalan dan cetak `display W x H at ADDRESS` atas skrin lancelot.
-Masukkan alamat itu ke `product.json` (`framebuffer`).
-
-## Fasa 3: Platform MediaTek dalam kernel HakiOS
-
-Dalam fork `hakios-xnu-kernel` kau (lihat [FORK.md](FORK.md)):
-
-- Skema board untuk MediaTek (format `board.dts`/`soc.dtsi` sekarang semua Qualcomm: GCC, DISPCC, TLMM, SPMI).
-- Console UART MediaTek (8250), GIC v3, timer 13 MHz, PSCI: biasanya cukup untuk log pertama dari XNU.
-- Framebuffer: guna `MiniIOMobileFramebuffer` atas framebuffer yang EFI beri (sama macam fasa pertama Qualcomm).
-- Storan: mula dengan RAM disk sahaja (`./bench ramdisk`), eMMC kemudian.
-
-Siap bila: log `board: lancelot (Redmi 9, mt6768)` lalu launchd, kemudian SpringBoard, render software, `cpus=1`.
-
-## Fasa 4: Satu demi satu
-
-Semua teras (PSCI), butang (MT6358 melalui pwrap), sentuhan, kecerahan, bateri, Wi-Fi (MT6631 connsys: paling
-sukar). GPU Mali kekal software sehingga ada driver Bifrost.
+Catatan penting dari port lain: LK lancelot **tidak menyokong `fastboot boot`**, jadi setiap larian menulis `boot`
+(doktor memulihkannya), dan log XNU dibawa balik melalui pstore/ramoops.
 
 ## Peraturan
 
-- Tiada tulis ke storan phone: semua `fastboot boot`, dari RAM.
-- Tiada fail Apple atau Xiaomi di-commit (CI `check` menyemak).
-- "Compile", "lulus test host" dan "nampak atas phone" ialah tiga benda berbeza: tulis yang betul dalam README.
+- Backup dahulu. Tiada larian tanpa `preflight.sh` bebas FAIL.
+- Tiada fail Apple, Xiaomi, backup atau diag di-commit (CI menyemak).
+- "Dibina", "lulus ujian" dan "nampak atas phone" ialah tiga perkara berbeza: tulis yang betul.

@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# A stand-in for fastboot: the phone is in fastboot when FAKE_STATE=fastboot. "flash PART FILE" writes into the
+# fake phone's $HAKIOS_BYNAME/PART; "reboot" leaves $FAKE_PHONE/rebooted.
+set -euo pipefail
+[ "${1:-}" = -s ] && shift 2
+cmd=${1:-}
+shift || true
+case $cmd in
+devices) [ "${FAKE_STATE:-device}" = fastboot ] && printf 'FAKE123\tfastboot\n' || true ;;
+getvar)
+	case $1 in
+	product) echo "product: ${FAKE_DEVICE:-lancelot}" >&2 ;;
+	unlocked) echo "unlocked: ${FAKE_UNLOCKED:-yes}" >&2 ;;
+	*) echo "$1: " >&2 ;;
+	esac
+	echo "Finished. Total time: 0.001s" >&2
+	;;
+flash)
+	[ "${FAKE_UNLOCKED:-yes}" = yes ] || { echo "FAILED (remote: 'Flashing is not allowed in Lock State')" >&2; exit 1; }
+	t=$(readlink -f "$HAKIOS_BYNAME/$1")
+	[ "$(wc -c < "$2")" -le "$(wc -c < "$t")" ] || { echo "FAILED (too large)" >&2; exit 1; }
+	dd if="$2" of="$t" conv=notrunc 2>/dev/null
+	echo "Writing '$1' OKAY" >&2
+	;;
+reboot) touch "$FAKE_PHONE/rebooted" ;;
+*) echo "fake fastboot: $cmd not faked" >&2; exit 1 ;;
+esac

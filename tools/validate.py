@@ -63,7 +63,9 @@ for got, want, name in pairs:
         err(f"{name}: makefile says {got!r}, product.json says {want!r}")
 
 try:
-    tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
+    # -z: names exactly as stored (no quoting of non-ASCII, no splitting at spaces)
+    out = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True).stdout
+    tracked = [n.decode("utf-8", "surrogateescape") for n in out.split(b"\0") if n]
 except (OSError, subprocess.CalledProcessError):
     tracked = [str(p.relative_to(ROOT)) for p in ROOT.rglob("*") if p.is_file() and ".git" not in p.parts]
 for f in tracked:

@@ -1,0 +1,4 @@
+# Scripts must keep LF line endings even when cloned on Windows (bash fails on CRLF: "$'\r': command not found").
+* text=auto eol=lf
+*.img binary
+*.dtb binary

@@ -1,45 +1,43 @@
 # HakiOS untuk Redmi 9 (`lancelot`)
 
-Port **[HakiOS](https://github.com/oosexgang/hakios-xnu-kernel)** ke Xiaomi Redmi 9 (`lancelot`, MediaTek Helio G80 / MT6768).
-HakiOS ialah projek yang boot kernel XNU Apple (open source) atas phone Android, lepas tu jalankan user space iOS
-yang **kau bina sendiri dari IPSW Apple kau sendiri**. Semuanya dari RAM (`fastboot boot`): reboot, Android balik.
+Projek untuk menjalankan kernel XNU Apple (open source) dan user space iOS 16.5, **yang kau bina sendiri dari IPSW
+Apple kau sendiri**, atas Xiaomi Redmi 9 (`lancelot`, MediaTek Helio G80 / MT6768, Mali-G52). Asasnya ialah kerja
+MediaTek projek [HakiOS](https://github.com/oosexgang/hakios-xnu-kernel) (branch `mtk`, port Infinix Hot 20 X6826B).
 
-> **Status jujur (Disember 2026):** belum boot. HakiOS sekarang hanya ada platform **Qualcomm** (POCO X5 Pro,
-> Redmi Note 10 JE). Lancelot ialah **MediaTek**: kernel HakiOS belum ada platform MediaTek, dan lancelot belum ada
-> UEFI. Repo ini ialah titik mula port itu, dengan CI yang sentiasa membina apa yang boleh dibina.
-> Pelan penuh: [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Status (Disember 2026):** belum ada kod port dalam repo ini. Yang ada sekarang ialah **alat keselamatan dan
+> diagnosis**: backup penuh yang disahkan, pemulihan berkawal, doktor, dan pengumpul/penganalisis log. Ini disiapkan
+> dahulu kerana port MediaTek **menulis ke phone** (`boot`, dan partition `xnusys` dipotong dari `userdata`).
+> Pelan: [docs/ROADMAP.md](docs/ROADMAP.md).
 
-## Isi repo
+## Mula di sini (Windows: dalam Git Bash)
 
-| Laluan | Apa |
-| --- | --- |
-| `device/xiaomi/lancelot/` | Manifest produk (`product.json`, `board.mk`, `hakios_lancelot.mk`), format sama macam `device/xiaomi/redwood/` upstream |
-| `platform/mt6768/` | Apa yang platform MediaTek dalam kernel perlu tahu tentang MT6768. Nilai `verify` mesti disahkan dengan dump phone |
-| `scripts/dump-lancelot.sh` | Baca phone melalui ADB (baca sahaja, tiada tulis): props, cmdline, CPU, RAM, partition, device tree |
-| `scripts/summarize-dump.py` | Keluarkan GIC, timer, UART, PSCI, eMMC, GPU, DSI, PMIC wrapper dari dump |
-| `scripts/validate.py` | Semakan CI: pakej konsisten, tiada fail Apple/Xiaomi di-commit |
-| `.github/workflows/` | `check` (setiap push), `kernel` (bina loader HakiOS + make check upstream, artifak), `release` (tag `v*`) |
+1. [docs/BACKUP.md](docs/BACKUP.md): langkah demi langkah, dari unlock bootloader hingga backup disahkan di dua tempat.
+2. `tools/diag/preflight.sh`: mesti tiada FAIL.
+3. Bila ada masalah: `tools/doctor/doctor.sh` ([docs/DOCTOR.md](docs/DOCTOR.md)).
+4. Selepas setiap larian: `tools/diag/collect.sh --note "..."` ([docs/DIAG.md](docs/DIAG.md)).
 
-## Mula
+## Alat
 
-```sh
-# 1. Dump phone (USB debugging on; root Magisk untuk device tree)
-scripts/dump-lancelot.sh            # hasil dalam dump/ (git-ignored, jangan publish)
-cat dump/SUMMARY.md
+| Alat | Tulis ke phone? | Apa |
+| --- | --- | --- |
+| `tools/backup/backup.sh` | Tidak | Setiap partition bernama, kawasan preloader (`emmc_boot0/1`) dan kedua-dua salinan GPT; setiap imej dibandingkan dengan SHA-256 yang dikira phone; partition yang berubah semasa dibaca dikesan (LIVE) |
+| `tools/backup/verify.sh` | Tidak | Sahkan folder backup (atau salinannya) tanpa phone |
+| `tools/backup/restore.sh` | **Ya, satu partition** | Selepas memeriksa imej, phone yang sama, saiz, mount; menyimpan keadaan semasa dahulu; anda taip nama partition |
+| `tools/doctor/doctor.sh` | Hanya selepas `YA` | Kenal pasti keadaan phone (Android/recovery/FASTBOOT/download/tiada), banding dengan backup, tawar rawatan |
+| `tools/diag/preflight.sh` | Tidak | Kesediaan komputer, phone dan backup |
+| `tools/diag/collect.sh` | Tidak | Log larian XNU (pstore), dmesg, device tree dan lain-lain, tanpa siri/IMEI/MAC |
+| `tools/diag/analyze.py` | - | Peringkat boot, masalah dikenali (`rules.json`), panic |
 
-# 2. Bina di GitHub
-git tag v0.1.0 && git push --tags   # release: loader.efi + pakej + SHA256SUMS
-```
+Semua alat diuji pada setiap push (`.github/workflows/check.yml`) terhadap phone palsu (`tests/fakephone/`):
+pemindahan rosak, partition yang berubah, backup phone lain, imej rosak, bootloader berkunci, dan lain-lain.
+Ujian itu tidak menggantikan phone sebenar: larian pertama atas lancelot mungkin menemui perkara yang tiada dalam
+simulator. Laporkan dengan output penuh.
 
-Workflow `kernel` boleh dijalankan manual (Actions → kernel → Run workflow) dan boleh guna fork kernel kau sendiri:
-isi `kernel_repository`, atau tetapkan variable repo `KERNEL_REPOSITORY` (Settings → Secrets and variables →
-Actions → Variables).
+## Yang tidak akan ada dalam repo ini
 
-## Yang tak akan ada dalam repo ini
-
-- Fail Apple: IPSW, imej sistem, firmware. Darwin dibina di mesin kau dari IPSW kau (tools upstream `darwin/`).
-- Fail Xiaomi: device tree stok, firmware `/vendor`. `dump/` dan `firmware/` di-ignore.
+Fail Apple (IPSW, imej sistem), fail Xiaomi (device tree stok, firmware), dan **backup atau diag kau** (mengandungi
+IMEI). `.gitignore` menghalangnya dan `tools/validate.py` dalam CI gagal jika ada yang masuk.
 
 ## Lesen
 
-MIT, ikut kerja HakiOS sendiri. Kernel HakiOS: MIT + APSL 2.0 (lihat upstream).
+MIT. Kod yang akan diambil dari HakiOS kekal di bawah lesennya (MIT dan APSL 2.0) dengan kredit.
