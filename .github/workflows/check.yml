@@ -74,8 +74,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           zip=$(bash tools/package.sh dist | tail -n 1)
-          gh release create "$GITHUB_REF_NAME" "$zip" --title "HakiLance $GITHUB_REF_NAME" \
-            --notes "Muat turun $(basename "$zip"), extract, double-click HakiLance.bat. Panduan: docs/SETUP.md."
+          # the release may already exist (made by hand or through the API): then only replace the zip
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$zip" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$zip" --title "HakiLance $GITHUB_REF_NAME" \
+              --notes "Muat turun $(basename "$zip"), extract, double-click HakiLance.bat. Panduan: docs/SETUP.md."
+          fi
   windows:
     # the same bash tools in Git Bash on a real Windows machine (python.org Python, adb.exe paths)
     runs-on: windows-2025
