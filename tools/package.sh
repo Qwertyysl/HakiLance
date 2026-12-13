@@ -25,7 +25,8 @@ git archive --format=zip --prefix=HakiLance/ --add-virtual-file="HakiLance/VERSI
 # what must be inside, and what must never be
 list=$(python3 -c 'import sys, zipfile; print("\n".join(zipfile.ZipFile(sys.argv[1]).namelist()))' "$ZIP")
 for need in HakiLance/HakiLance.bat HakiLance/VERSION HakiLance/tools/menu.sh HakiLance/tools/setup/setup.ps1 \
-	HakiLance/tools/lib/common.sh HakiLance/tools/diag/rules.json HakiLance/docs/SETUP.md; do
+	HakiLance/tools/lib/common.sh HakiLance/tools/diag/rules.json HakiLance/docs/SETUP.md \
+	HakiLance/tools/root/root.sh HakiLance/tools/root/bootimg.py HakiLance/docs/ROOT.md; do
 	printf '%s\n' "$list" | grep -qxF "$need" || { echo "package.sh: $need tiada dalam zip" >&2; exit 1; }
 done
 if printf '%s\n' "$list" | grep -E '\.(img|dtb|tar\.gz|apk|exe)$|^HakiLance/(backup|diag|deps|dist)/|MANIFEST\.tsv|device-info\.txt' >&2; then

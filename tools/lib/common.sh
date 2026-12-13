@@ -151,7 +151,7 @@ hk_find_root() {
 }
 
 hk_require_root() {
-	hk_find_root || die "Tiada root untuk adb shell. Magisk: benarkan 'Shell' (dialog muncul di phone semasa skrip \
+	hk_find_root || die "Tiada root untuk adb shell. Belum root: menu 12 (tools/root/root.sh). Magisk: benarkan 'Shell' (dialog muncul di phone semasa skrip \
 cuba su). KernelSU/APatch: beri root kepada 'Shell' (com.android.shell) dalam aplikasinya. docs/BACKUP.md, langkah 5-6."
 	info "root: $HK_ROOT_MODE"
 }

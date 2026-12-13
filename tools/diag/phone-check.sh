@@ -113,7 +113,7 @@ else
 	if [ -n "$(hk_sh 'magisk -v 2>/dev/null' | head -n 1)" ]; then
 		row FAIL "root" "Magisk ada tetapi Shell tidak dibenarkan: Magisk > Superuser > Shell: benarkan, ulang"
 	else
-		row FAIL "root" "tiada root untuk adb shell. Magisk: benarkan Shell; KernelSU/APatch: beri root kepada 'Shell' (com.android.shell) dalam aplikasinya"
+		row FAIL "root" "tiada root untuk adb shell. Root automatik: menu 12 (tools/root/root.sh). Sudah ada KernelSU/APatch: beri root kepada 'Shell' (com.android.shell) dalam aplikasinya"
 	fi
 fi
 row INFO "kernel" "$(hk_sh 'cat /proc/version' | head -n 1 | cut -c1-110)"
@@ -183,6 +183,7 @@ say "== Kesimpulan =="
 if [ $fails -gt 0 ]; then
 	say "- Betulkan FAIL di atas dahulu. Tiada apa perlu di-flash untuk itu (kecuali bootloader berkunci)."
 fi
+[ $ROOTED = 1 ] || say "- Tiada root: menu 12 (Root automatik, tools/root/root.sh) memasang Magisk untuk kau."
 say "- JANGAN tukar ROM (atau flash MIUI) sekarang. Backup keadaan phone SEPERTI SEKARANG dahulu:"
 say "  tools/backup/backup.sh. Itulah jalan pulang ke setup kau hari ini."
 say "- Port lancelot memasukkan loader HakiOS ke dalam imej boot ber-root KAU SENDIRI, dan memerlukan: su, pstore"

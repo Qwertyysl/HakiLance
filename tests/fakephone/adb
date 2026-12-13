@@ -10,15 +10,34 @@ shift || true
 if [ -n "${FAKE_LIVE:-}" ] && [[ "$*" == *"$FAKE_LIVE "* ]]; then
 	date +%s%N | dd of="$FAKE_LIVE" bs=1 seek=7 conv=notrunc 2>/dev/null
 fi
+# $FAKE_PHONE/state, when it exists, is the state the phone moved to (adb reboot, fastboot reboot)
+state=$(cat "$FAKE_PHONE/state" 2>/dev/null || echo "${FAKE_STATE:-device}")
 case $cmd in
 devices)
 	printf 'List of devices attached\r\n'
-	case ${FAKE_STATE:-device} in
-	device | recovery | unauthorized) printf 'FAKE123\t%s\r\n' "${FAKE_STATE:-device}" ;;
+	case $state in
+	device | recovery | unauthorized) printf 'FAKE123\t%s\r\n' "$state" ;;
 	esac
 	printf '\r\n'
 	;;
-get-state) echo "${FAKE_STATE:-device}" ;;
+get-state) case $state in device | recovery) echo "$state" ;; *) echo "error: no devices" >&2; exit 1 ;; esac ;;
+reboot)
+	rm -f "$FAKE_PHONE/adbroot"
+	case ${1:-} in
+	bootloader) echo fastboot > "$FAKE_PHONE/state" ;;
+	recovery) echo recovery > "$FAKE_PHONE/state"; [ -z "${FAKE_RECOVERY_ROOT:-}" ] || touch "$FAKE_PHONE/adbroot" ;;
+	*) echo device > "$FAKE_PHONE/state" ;;
+	esac
+	;;
+root)
+	if [ -n "${FAKE_ADB_ROOT:-}" ]; then touch "$FAKE_PHONE/adbroot"; echo "restarting adbd as root"
+	else echo "adbd cannot run as root in production builds"; fi
+	;;
+unroot) rm -f "$FAKE_PHONE/adbroot"; echo "restarting adbd as non root" ;;
+install)
+	[ "${1:-}" = -r ] && shift
+	if [ -n "${FAKE_INSTALL_FAIL:-}" ]; then echo "Failure [INSTALL_FAILED_TEST]"; else cp "$1" "$FAKE_PHONE/installed.apk"; echo "Success"; fi
+	;;
 push) cp "$1" "$2"; echo "$1: 1 file pushed." ;;
 shell) PATH="$BIN:$PATH" sh -c "$*" | sed 's/$/\r/' ;; # adb with a pty ends lines with CR
 exec-out)

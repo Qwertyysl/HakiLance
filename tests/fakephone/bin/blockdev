@@ -1,4 +1,4 @@
 #!/bin/sh
 [ "$1" = --getsize64 ] || exit 1
-[ -n "${FAKE_IN_SU:-}" ] || { echo "blockdev: permission denied" >&2; exit 1; }
+[ -n "${FAKE_IN_SU:-}" ] || [ -f "${FAKE_PHONE:-/nonexistent}/adbroot" ] || { echo "blockdev: permission denied" >&2; exit 1; }
 wc -c < "$2" | tr -d ' '

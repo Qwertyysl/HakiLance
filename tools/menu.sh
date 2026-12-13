@@ -59,6 +59,7 @@ while true; do
  Bermula
    1) Persediaan komputer         (setup: adb, fastboot, Python, pemacu)
    2) Periksa phone               (ROM, firmware, root, recovery, pstore)
+  12) Root automatik (Magisk)     (jika periksa phone kata tiada root; menulis boot selepas YA)
    3) Preflight                   (sedia untuk mula? komputer + phone + backup)
  Backup
    4) Backup penuh                (baca sahaja; ke backup/lancelot-<masa>)
@@ -117,6 +118,13 @@ EOF
 		run diag/collect.sh --note "$note"
 		;;
 	11) run diag/after-run.sh --history ;;
+	12)
+		echo
+		echo "Root: boot asal phone disimpan, di-patch dengan Magisk, kemudian di-flash selepas kau taip YA."
+		echo "Bootloader mesti sudah unlocked (Mi Unlock). Panduan: docs/ROOT.md"
+		f=$(ask "Fail ROM / boot.img yang sama dengan ROM phone (Enter = cari sendiri): ")
+		if [ -n "$f" ]; then run root/root.sh --boot "$f"; else run root/root.sh; fi
+		;;
 	0 | q | Q) exit 0 ;;
 	'') ;;
 	*) echo "Pilihan tidak dikenali: $c" ;;

@@ -1,2 +1,3 @@
 #!/bin/sh
-if [ -n "${FAKE_IN_SU:-}" ]; then echo 0; else echo 2000; fi
+# root: inside su, or adbd running as root ($FAKE_PHONE/adbroot: adb root, or a custom recovery)
+if [ -n "${FAKE_IN_SU:-}" ] || [ -f "${FAKE_PHONE:-/nonexistent}/adbroot" ]; then echo 0; else echo 2000; fi

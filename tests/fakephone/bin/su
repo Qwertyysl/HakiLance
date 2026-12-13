@@ -1,3 +1,5 @@
 #!/bin/sh
 [ "$1" = -c ] || { echo "fake su: only -c" >&2; exit 1; }
+# $FAKE_PHONE/noroot: a phone without root (su missing or not granted)
+[ ! -f "${FAKE_PHONE:-/nonexistent}/noroot" ] || { echo "su: not found" >&2; exit 127; }
 FAKE_IN_SU=1 exec sh -c "$2"

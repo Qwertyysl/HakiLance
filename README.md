@@ -22,6 +22,7 @@ Panduan: [docs/SETUP.md](docs/SETUP.md).
    memuat turun semua yang diperlukan (Git Bash, Python, adb/fastboot, pemacu USB, Magisk) ke `deps/`.
    Kemudian `tools/diag/phone-check.sh`: apa yang ada dalam phone (ROM, firmware, root, recovery) dan sama ada boleh
    guna yang sedia ada ([docs/PHONE.md](docs/PHONE.md)).
+   Tiada root: menu 12 / `tools/root/root.sh` memasang Magisk secara automatik ([docs/ROOT.md](docs/ROOT.md)).
 1. [docs/BACKUP.md](docs/BACKUP.md): langkah demi langkah, dari unlock bootloader hingga backup disahkan di dua tempat.
 2. `tools/diag/preflight.sh`: mesti tiada FAIL.
 3. Bila ada masalah: `tools/doctor/doctor.sh` ([docs/DOCTOR.md](docs/DOCTOR.md)).
@@ -38,6 +39,7 @@ Panduan: [docs/SETUP.md](docs/SETUP.md).
 | `tools/backup/verify.sh` | Tidak | Sahkan folder backup (atau salinannya) tanpa phone |
 | `tools/backup/restore.sh` | **Ya, satu partition** | Selepas memeriksa imej, phone yang sama, saiz, mount; menyimpan keadaan semasa dahulu; anda taip nama partition |
 | `tools/doctor/doctor.sh` | Hanya selepas `YA` | Kenal pasti keadaan phone (Android/recovery/FASTBOOT/download/tiada), banding dengan backup, tawar rawatan |
+| `tools/root/root.sh` | **Ya, boot sahaja**, selepas `YA` | Root automatik: boot asal disimpan, di-patch dengan Magisk pada phone, di-flash, `su` disahkan |
 | `tools/diag/phone-check.sh` | Tidak | ROM/firmware/root/recovery/pstore phone sekarang, dan apa maksudnya |
 | `tools/diag/preflight.sh` | Tidak | Kesediaan komputer, phone dan backup |
 | `tools/diag/after-run.sh` | Tidak | Selepas setiap larian: tunggu, kumpul, analisis, banding dengan larian lepas, sejarah |

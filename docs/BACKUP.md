@@ -108,17 +108,12 @@ Port lancelot memerlukan root (untuk membaca partition dan log), dan imej `boot`
 1. **Muat turun ROM fastboot rasmi** yang **sama tepat** dengan versi MIUI kau (langkah 1), untuk *Redmi 9
    (lancelot)* dan rantau kau (Global/EEA/India...). Fail `.tgz`, ~3-4 GB. Simpan fail ini bersama backup: inilah
    jalan pulang terakhir (MiFlash) jika semuanya gagal.
-2. Extract, ambil `images/boot.img`. Salin ke phone.
-3. Pasang aplikasi **Magisk**: `tools/setup/setup.sh --magisk` sudah memuat turunnya dari GitHub rasmi
-   (topjohnwu/Magisk) ke `deps/downloads/`. Dengan USB debugging hidup: `adb install deps/downloads/Magisk-v*.apk`.
-   Dalam Magisk: *Install → Select and Patch a File →* pilih `boot.img`. Hasilnya `magisk_patched-XXXX.img` dalam Download.
-4. Salin `magisk_patched-XXXX.img` ke komputer. Simpan **dua-dua** `boot.img` asal dan yang di-patch.
-5. Phone ke FASTBOOT (Volume Bawah + Power), kemudian:
-   ```sh
-   fastboot flash boot magisk_patched-XXXX.img
-   fastboot reboot
-   ```
-6. Buka Magisk: mesti tunjuk versi "Installed".
+2. **Root: menu 12** (`tools/root/root.sh`, [ROOT.md](ROOT.md)) membuat semuanya sendiri. Ia mencari boot asal
+   (dari `adb root`, custom recovery, atau ROM di langkah 1; seret fail `.tgz` itu bila ditanya), menyimpannya ke
+   `backup/root-<masa>/`, patch dengan Magisk, flash selepas kau taip YA, dan menunggu sehingga `su` berfungsi.
+3. Cara manual (jika menu 12 tidak dapat digunakan): extract `images/boot.img`; `adb install deps/downloads/Magisk-v*.apk`;
+   dalam Magisk *Install → Select and Patch a File →* `boot.img`; salin `magisk_patched-XXXX.img` ke komputer
+   (simpan dua-dua imej); FASTBOOT, `fastboot flash boot magisk_patched-XXXX.img`, `fastboot reboot`.
 
 ---
 

@@ -54,6 +54,7 @@ EOF
 1. Paksa ke FASTBOOT: tahan Volume Bawah + Power sehingga logo FASTBOOT (10-15 s).
 2. Sambung USB, jalankan:  tools/doctor/doctor.sh
    Pilih "pulihkan boot dari backup": boot.img yang disahkan SHA-256 di-flash semula.
+   Bootloop SELEPAS ROOT (menu 12): pilih "pulihkan boot ASAL (sebelum root)".
 3. Jika Android masih tidak boot tetapi FASTBOOT masih ada: flash boot.img dari ROM fastboot rasmi
    (docs/BACKUP.md langkah 5):  fastboot flash boot <rom>/images/boot.img
 4. Jika masih bootloop: MiFlash dengan ROM rasmi, pilihan "clean all" (BUKAN "clean all and lock"),
@@ -380,14 +381,25 @@ fastboot)
 	note "phone dalam FASTBOOT: biasanya kerana boot tidak sah atau dipaksa (Volume Bawah)"
 	boot_img=""
 	backup_img boot && boot_img=$BIMG
-	items=()
-	[ -n "$boot_img" ] && items+=("pulihkan boot dari backup ($boot_img)")
+	# the boot from before root (tools/root/root.sh keeps it, with its SHA-256)
+	root_img="" root_sha=""
+	for d in "$ROOT"/backup/root-*; do
+		if [ -f "$d/boot-stock.img" ] && [ -f "$d/boot-stock.sha256" ]; then
+			root_img="$d/boot-stock.img" root_sha=$(awk '{ print $1; exit }' "$d/boot-stock.sha256")
+		fi
+	done
+	items=() acts=()
+	if [ -n "$boot_img" ]; then items+=("pulihkan boot dari backup ($boot_img)"); acts+=(backup); fi
+	if [ -n "$root_img" ]; then items+=("pulihkan boot ASAL (sebelum root): $root_img"); acts+=(rootstock); fi
 	items+=("flash boot dari fail lain (contoh boot.img ROM rasmi)" "fastboot reboot (cuba boot Android)")
+	acts+=(file reboot)
 	c=$(choose "${items[@]}")
-	[ -z "$boot_img" ] && [ "$c" -gt 0 ] && c=$((c + 1))
-	case $c in
-	1) flash_boot_fastboot "$boot_img" "$(manifest_sha boot)" ;;
-	2)
+	act=""
+	[ "$c" -gt 0 ] && act=${acts[$((c - 1))]}
+	case $act in
+	backup) flash_boot_fastboot "$boot_img" "$(manifest_sha boot)" ;;
+	rootstock) flash_boot_fastboot "$root_img" "$root_sha" ;;
+	file)
 		printf 'Laluan fail boot.img: '
 		read -r f || f=""
 		# a file dragged into the window arrives in quotes; a Windows path (C:\...) becomes a Git Bash one
@@ -395,7 +407,7 @@ fastboot)
 		case $f in [A-Za-z]:\\*) [ "$HK_HOST" = gitbash ] && f=$(cygpath -u "$f") ;; esac
 		[ -n "$f" ] && flash_boot_fastboot "$f" ""
 		;;
-	3) fb reboot ;;
+	reboot) fb reboot ;;
 	*) ;;
 	esac
 	;;

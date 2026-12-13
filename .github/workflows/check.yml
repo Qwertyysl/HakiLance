@@ -29,7 +29,7 @@ jobs:
       - name: shellcheck
         run: shellcheck tools/*.sh tools/*/*.sh tests/*.sh tests/fakephone/adb tests/fakephone/fastboot tests/fakephone/bin/*
       - name: Python compiles
-        run: python3 -m py_compile tools/*.py tools/diag/*.py tests/*.py
+        run: python3 -m py_compile tools/*.py tools/diag/*.py tools/root/*.py tests/*.py
       - name: analyze.py and redact.py
         run: python3 -m unittest -v tests/test_diag.py
       - name: backup, verify, restore (fake phone)
@@ -42,6 +42,8 @@ jobs:
         run: bash tests/test-setup.sh
       - name: menu and the tools zip
         run: bash tests/test-menu.sh
+      - name: root (fake phone, fake Magisk)
+        run: bash tests/test-root.sh
       - name: Build the tools zip
         id: zip
         run: echo "path=$(bash tools/package.sh dist | tail -n 1)" >> "$GITHUB_OUTPUT"
