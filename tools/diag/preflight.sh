@@ -140,7 +140,7 @@ else
 	done
 	other=$(awk -F'\t' -v crit=" $HK_CRITICAL " 'NR > 1 && $5 != "OK" && index(crit, " " $1 " ") == 0 { printf " %s(%s)", $1, $5 }' "$BACKUP/MANIFEST.tsv")
 	if [ -n "$crit_bad" ]; then row FAIL "backup" "$BACKUP: partition kritikal tidak lengkap:$crit_bad"
-	elif ! "$ROOT/tools/backup/verify.sh" "$BACKUP" >/dev/null 2>&1; then row FAIL "backup" "$BACKUP: verify.sh gagal (fail rosak/hilang)"
+	elif ! hk_verify_backup "$BACKUP" /dev/null; then row FAIL "backup" "$BACKUP: verify.sh gagal (fail rosak/hilang)"
 	elif [ -n "$other" ]; then row WARN "backup" "$BACKUP: utuh; bukan kritikal, tidak OK:$other"
 	else row PASS "backup" "$BACKUP: utuh"; fi
 fi

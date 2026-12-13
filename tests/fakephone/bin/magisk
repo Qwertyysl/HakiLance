@@ -1,2 +1,4 @@
 #!/bin/sh
+# $FAKE_PHONE/nomagisk: Magisk is not in this Android (boot not patched)
+[ ! -f "${FAKE_PHONE:-/nonexistent}/nomagisk" ] || { echo "magisk: not found" >&2; exit 127; }
 echo "27.0:MAGISK"

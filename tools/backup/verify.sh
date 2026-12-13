@@ -54,3 +54,6 @@ if [ $bad = 1 ]; then
 	exit 1
 fi
 ok "$good imej utuh ($n baris dalam MANIFEST.tsv)"
+# remembered, so that the install tools need not hash it all again while nothing changes (hk_verify_backup)
+fp=$(hk_backup_fp "$DIR")
+if [ -n "$fp" ]; then echo "$fp" 2> /dev/null > "$DIR/.verified" || true; fi

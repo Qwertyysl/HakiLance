@@ -111,7 +111,7 @@ if [ $ROOTED = 1 ]; then
 	row PASS "root" "${mgr:-root} melalui $HK_ROOT_MODE; modul: $nmod"
 else
 	if [ -n "$(hk_sh 'magisk -v 2>/dev/null' | head -n 1)" ]; then
-		row FAIL "root" "Magisk ada tetapi Shell tidak dibenarkan: Magisk > Superuser > Shell: benarkan, ulang"
+		row FAIL "root" "Magisk ada tetapi Shell belum dibenarkan: menu 12 terus meminta kebenaran (tiada patch/flash semula)"
 	else
 		row FAIL "root" "tiada root untuk adb shell. Root automatik: menu 12 (tools/root/root.sh). Sudah ada KernelSU/APatch: beri root kepada 'Shell' (com.android.shell) dalam aplikasinya"
 	fi

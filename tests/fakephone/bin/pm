@@ -1,2 +1,5 @@
 #!/bin/sh
-[ "$1 $2 $3" = "list packages -3" ] && printf 'package:com.whatsapp\npackage:com.topjohnwu.magisk\n'
+case "$1 $2" in
+"list packages") [ "$3" = -3 ] && printf 'package:com.whatsapp\npackage:com.topjohnwu.magisk\n' ;;
+"path com.topjohnwu.magisk") [ ! -f "${FAKE_PHONE:-/nonexistent}/installed.apk" ] || echo "package:/data/app/magisk/base.apk" ;;
+esac

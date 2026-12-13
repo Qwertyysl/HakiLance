@@ -1,5 +1,6 @@
 # shellcheck shell=bash
-# Moving the phone between states and waiting for it: shared by tools/install/install.sh and uninstall.sh.
+# Moving the phone between states and waiting for it: shared by tools/install/install.sh, uninstall.sh and
+# tools/root/root.sh.
 # Sourced after common.sh, with FASTBOOT found (hk_find_fastboot). Never run.
 #
 # Environment: HAKIOS_POLL_SECS (seconds between looks, default 3).
@@ -88,25 +89,64 @@ install_apk() { # apk -> 0 when installed
 	r=$(hk_adb install -r "$(hk_host_path "$1")" 2>&1 < /dev/null | tr -d '\r')
 	case $r in *Success*) ok "dipasang: $(basename "$1")" ;; *) warn "tidak dapat dipasang: $(printf '%s' "$r" | tail -n 1)"; return 1 ;; esac
 }
-# Wait until the shell has su (Magisk asks on the phone). 0 when it has.
+# ---- Magisk in Android, root for the shell ---------------------------------------------------------------------------
+# Magisk's version when Magisk runs in this Android (its boot is patched), whether or not Shell has root yet: the
+# magisk command answers -v for any user. Nothing when Magisk is not there.
+magisk_version() {
+	local v
+	v=$(hk_sh 'magisk -v 2>/dev/null' 2>/dev/null | tr -d '\r' | head -n 1)
+	case $v in *:MAGISK*) printf '%s' "${v%%:*}" ;; esac
+}
+magisk_app_installed() { [ -n "$(hk_sh 'pm path com.topjohnwu.magisk 2>/dev/null' | tr -d '\r')" ]; }
+# Wait until the shell has su: one request at a time (each su call makes Magisk show its "Superuser Request"), with
+# time between them to tap GRANT, and the settings that stop the dialog from showing at all. 0 when it has.
+# Installs the Magisk app first when it is missing (the APK already in deps/, downloaded only when absent).
 wait_su() { # seconds
-	local left=$1
+	local left=$1 su n=0 out apk
+	if ! magisk_app_installed; then
+		apk=$(find_magisk_apk)
+		if [ -z "$apk" ] && [ -f "$HK_REPO/tools/setup/setup.sh" ]; then
+			info "aplikasi Magisk tiada pada phone dan belum dimuat turun: memuat turun"
+			bash "$HK_REPO/tools/setup/setup.sh" --magisk --yes > /dev/null 2>&1 || true
+			apk=$(find_magisk_apk)
+		fi
+		if [ -n "$apk" ]; then install_apk "$apk" || true
+		else warn "aplikasi Magisk tiada: jika ikon Magisk (atau aplikasi Magisk yang disembunyikan) ada, buka ia"; fi
+	fi
+	# MIUI hides pop-ups from apps in the background unless allowed: Magisk's request is one. 10021 is MIUI's own
+	# "display pop-up windows while running in the background"; Android refuses what it does not know, harmlessly.
+	hk_sh 'appops set com.topjohnwu.magisk SYSTEM_ALERT_WINDOW allow; appops set com.topjohnwu.magisk 10021 allow' > /dev/null 2>&1 || true
 	hk_sh "monkey -p com.topjohnwu.magisk -c android.intent.category.LAUNCHER 1" > /dev/null 2>&1 || true
-	cat >&2 <<'EOF'
+	su=$(hk_sh 'command -v su 2>/dev/null' 2>/dev/null | tr -d '\r' | head -n 1)
+	case $su in /*) hk_safe_path "$su" || su=su ;; *) su=su ;; esac
+	cat >&2 <<'MSG'
 
 Pada phone (aplikasi Magisk sepatutnya terbuka sendiri):
   - Jika Magisk minta "Requires Additional Setup": tekan OK (phone reboot sekali; skrip ini terus menunggu).
-  - Apabila muncul "Superuser Request" untuk Shell: tekan GRANT (pilih "Forever" jika ada).
-EOF
+  - Skrip ini meminta root lebih kurang setiap 10 saat. Apabila "Superuser Request" untuk Shell muncul: tekan
+    GRANT (pilih "Forever" jika ada).
+Jika tiada dialog muncul selepas 2-3 cubaan, dalam aplikasi Magisk:
+  - Superuser (ikon perisai di bawah): jika "Shell" ada dalam senarai, HIDUPKAN suisnya. Itu sahaja.
+  - Settings (gear) > bahagian Superuser: "Superuser access" = "Apps and ADB",
+    "Automatic response" = "Prompt".
+  - MIUI: Settings > Apps > Manage apps > Magisk > Other permissions > "Display pop-up windows while running in
+    the background" = Allow.
+MSG
 	while [ "$left" -gt 0 ]; do
-		# shellcheck disable=SC2034  # common.sh's, reset so that a stale answer is not taken
-		HK_SU="" HK_ROOT_MODE=""
-		if [ "$(adb_state)" = device ] && hk_find_root && [ "$HK_ROOT_MODE" != adbd ]; then
-			ok "root: $HK_ROOT_MODE"
-			return 0
+		if [ "$(adb_state)" = device ]; then
+			n=$((n + 1))
+			info "meminta root (cubaan $n): lihat skrin phone"
+			# blocks while Magisk's dialog is up (it answers on its own after ~10 s)
+			out=$(hk_sh "$su -c 'id -u'" 2>/dev/null | tr -d '\r' | tail -n 1)
+			if [ "$out" = 0 ]; then
+				# shellcheck disable=SC2034  # common.sh's
+				HK_SU=$su HK_ROOT_MODE="su ($su)"
+				ok "root: $HK_ROOT_MODE"
+				return 0
+			fi
 		fi
-		sleep "$FL_POLL"
-		left=$((left - FL_POLL))
+		sleep $((FL_POLL * 3))
+		left=$((left - FL_POLL * 3))
 	done
 	return 1
 }

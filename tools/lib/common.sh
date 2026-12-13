@@ -220,6 +220,29 @@ HK_CRITICAL="gpt_head gpt_tail emmc_boot0 nvram nvdata nvcfg persist proinfo pro
 # shellcheck disable=SC2034
 HK_MOUNTED_IN_ANDROID="nvdata nvcfg persist protect1 protect2 metadata cache userdata"
 
+# A backup verified once (tools/backup/verify.sh) is not hashed again while none of its files changed: the
+# fingerprint is MANIFEST.tsv itself plus each image's name, size and modification time, kept in DIR/.verified.
+# Menu 5 (verify.sh) always reads everything.
+hk_backup_fp() { # dir -> fingerprint, nothing when it cannot be made
+	hk_python -c 'import hashlib, os, sys
+d = sys.argv[1]
+h = hashlib.sha256(open(os.path.join(d, "MANIFEST.tsv"), "rb").read())
+p = os.path.join(d, "partitions")
+for n in sorted(os.listdir(p)):
+    st = os.stat(os.path.join(p, n))
+    h.update(("%s %d %d\n" % (n, st.st_size, st.st_mtime_ns)).encode())
+print(h.hexdigest())' "$1" 2> /dev/null
+}
+hk_verify_backup() { # dir log -> 0 when intact
+	local fp
+	fp=$(hk_backup_fp "$1")
+	if [ -n "$fp" ] && [ "$(cat "$1/.verified" 2> /dev/null)" = "$fp" ]; then
+		echo "disahkan sebelum ini (verify.sh); tiada fail berubah sejak itu" > "$2"
+		return 0
+	fi
+	bash "$HK_REPO/tools/backup/verify.sh" "$1" > "$2" 2>&1
+}
+
 host_sha256() {
 	if command -v sha256sum >/dev/null 2>&1; then
 		sha256sum "$1" | awk '{ print $1 }'

@@ -63,3 +63,20 @@ root kepada Shell (com.android.shell) dalam aplikasi itu.
 Alat ini sudah diuji dengan phone dan APK Magisk olok-olok, tetapi **belum pada lancelot sebenar**. Jika ada
 langkah yang gagal, simpan folder `backup/root-<masa>/` (fail `patch.log` dan `INFO.txt` di dalamnya). Folder itu
 menunjukkan apa yang berlaku.
+
+## Sudah root, tetapi dialog "Superuser Request" tidak muncul
+
+Pilih **menu 12** sekali lagi dan tekan Enter. Alat ini nampak Magisk sudah berjalan dalam Android, jadi ia **tidak**
+membaca, patch, flash atau memuat turun apa-apa semula. Ia hanya:
+
+1. memasang aplikasi Magisk jika tiada (dari `deps/downloads`, yang sudah dimuat turun);
+2. membenarkan Magisk memaparkan pop-up dari latar belakang. MIUI menyekat pop-up ini secara lalai, dan itulah
+   punca biasa dialog tidak muncul;
+3. membuka Magisk dan meminta root lebih kurang setiap 10 saat. Tekan **GRANT** apabila dialog muncul.
+
+Jika dialog masih tidak muncul, dalam aplikasi Magisk:
+
+- **Superuser** (ikon perisai): jika **Shell** ada dalam senarai, hidupkan suisnya. Ini cukup, tanpa dialog.
+- **Settings > Superuser**: *Superuser access* = **Apps and ADB**, *Automatic response* = **Prompt**.
+- MIUI: Settings > Apps > Manage apps > Magisk > Other permissions > *Display pop-up windows while running in the
+  background* = **Allow**.

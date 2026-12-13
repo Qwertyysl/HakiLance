@@ -1,5 +1,11 @@
 #!/bin/sh
 [ "$1" = -c ] || { echo "fake su: only -c" >&2; exit 1; }
-# $FAKE_PHONE/noroot: a phone without root (su missing or not granted)
-[ ! -f "${FAKE_PHONE:-/nonexistent}/noroot" ] || { echo "su: not found" >&2; exit 127; }
+# $FAKE_PHONE/nomagisk: no su at all. $FAKE_PHONE/noroot: su there but Shell not granted; with
+# $FAKE_PHONE/grant-on-request the user taps GRANT when the request shows.
+[ ! -f "${FAKE_PHONE:-/nonexistent}/nomagisk" ] || { echo "su: not found" >&2; exit 127; }
+if [ -f "${FAKE_PHONE:-/nonexistent}/noroot" ]; then
+	echo request >> "$FAKE_PHONE/su-requests"
+	# the request dialog is the Magisk app's: without the app, nothing to tap
+	if [ -f "$FAKE_PHONE/grant-on-request" ] && [ -f "$FAKE_PHONE/installed.apk" ]; then rm -f "$FAKE_PHONE/noroot"; else echo "Permission denied" >&2; exit 1; fi
+fi
 FAKE_IN_SU=1 exec sh -c "$2"

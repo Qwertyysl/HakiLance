@@ -113,7 +113,7 @@ if ! hk_find_root || [ "$HK_ROOT_MODE" = adbd ]; then
 fi
 
 info "mengesahkan backup $BK"
-bash "$ROOT/tools/backup/verify.sh" "$BK" > "$BUILD/verify.log" 2>&1 || die "backup $BK tidak lulus pengesahan (build/verify.log). Tiada apa ditulis."
+hk_verify_backup "$BK" "$BUILD/verify.log" || die "backup $BK tidak lulus pengesahan (build/verify.log). Tiada apa ditulis."
 ok "backup disahkan: $BK"
 IB="$ROOT/backup/install-$(date +%Y%m%d-%H%M%S)"
 
@@ -225,8 +225,6 @@ Jadual lama: $BK/partitions/gpt_head.img, gpt_tail.img (menu 16 memulihkannya)" 
 fi
 if [ $REROOT = 1 ]; then
 	step "Root semula selepas data dipadam"
-	apk=$(find_magisk_apk)
-	if [ -z "$apk" ] || ! install_apk "$apk"; then info "aplikasi Magisk dipasang oleh Magisk sendiri (stub): cari ikon Magisk"; fi
 	wait_su "$ROOT_WAIT" || die "Shell belum ada root. Buka Magisk > Superuser > Shell: benarkan, kemudian menu 15 lagi."
 	state_set rerooted "$(date '+%F %T')"
 	XDIR=$(hk_byname_for "$BYNAME" xnusys) || XDIR=""

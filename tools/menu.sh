@@ -59,7 +59,7 @@ while true; do
  Bermula
    1) Persediaan komputer         (setup: adb, fastboot, Python, pemacu)
    2) Periksa phone               (ROM, firmware, root, recovery, pstore)
-  12) Root automatik (Magisk)     (jika periksa phone kata tiada root; menulis boot selepas YA)
+  12) Root automatik (Magisk)     (tiada root, atau Shell belum dibenarkan; menulis boot hanya jika perlu)
    3) Preflight                   (sedia untuk mula? komputer + phone + backup)
  Backup
    4) Backup penuh                (baca sahaja; ke backup/lancelot-<masa>)
@@ -127,6 +127,7 @@ EOF
 		echo
 		echo "Root: boot asal phone disimpan, di-patch dengan Magisk, kemudian di-flash selepas kau taip YA."
 		echo "Bootloader mesti sudah unlocked (Mi Unlock). Panduan: docs/ROOT.md"
+		echo "Sudah root tetapi dialog Superuser tidak muncul? Tekan Enter: ia terus meminta kebenaran (tiada patch/flash)."
 		f=$(ask "Fail ROM / boot.img yang sama dengan ROM phone (Enter = cari sendiri): ")
 		if [ -n "$f" ]; then run root/root.sh --boot "$f"; else run root/root.sh; fi
 		;;

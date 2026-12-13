@@ -97,14 +97,18 @@ if wanted theos; then
 	# the cctools linker is "ld" in this toolchain; the port's xnu-deps/setup.sh links it as host/bin/ld64
 	if [ ! -x "$THEOS/toolchain/linux/iphone/bin/ld" ]; then
 		mkdir -p "$THEOS/toolchain"
-		curl -fL --retry 3 -o "$WORK/toolchain.tar.xz" "$TOOLCHAIN_URL"
+		# .part kept when the transfer breaks: the next run carries on from there (-C -)
+		curl -fL --retry 3 -C - -o "$WORK/toolchain.tar.xz.part" "$TOOLCHAIN_URL" || die "muat turun toolchain terputus: jalankan semula (ia bersambung)"
+		mv -f "$WORK/toolchain.tar.xz.part" "$WORK/toolchain.tar.xz"
 		tar -xJf "$WORK/toolchain.tar.xz" -C "$THEOS/toolchain"
 		rm -f "$WORK/toolchain.tar.xz"
 	fi
 	[ -x "$THEOS/toolchain/linux/iphone/bin/ld" ] || die "toolchain theos tiada ld di $THEOS/toolchain/linux/iphone/bin"
 	if [ ! -d "$THEOS/sdks/iPhoneOS16.5.sdk" ]; then
 		mkdir -p "$THEOS/sdks"
-		curl -fL --retry 3 -o "$WORK/sdk.tar.xz" "$SDK_URL"
+		# .part kept when the transfer breaks: the next run carries on from there (-C -)
+		curl -fL --retry 3 -C - -o "$WORK/sdk.tar.xz.part" "$SDK_URL" || die "muat turun sdk terputus: jalankan semula (ia bersambung)"
+		mv -f "$WORK/sdk.tar.xz.part" "$WORK/sdk.tar.xz"
 		tar -xJf "$WORK/sdk.tar.xz" -C "$THEOS/sdks"
 		rm -f "$WORK/sdk.tar.xz"
 	fi

@@ -144,7 +144,7 @@ newphone() {
 	ln -s "$dev/mmcblk0p3" "$dev/by-name/boot"
 	echo 256 > "$FAKE_PHONE/sys/mmcblk0p3/size"
 	echo "$BANNER" > "$FAKE_PHONE/version"
-	touch "$FAKE_PHONE/noroot"
+	touch "$FAKE_PHONE/noroot" "$FAKE_PHONE/nomagisk"
 	echo device > "$FAKE_PHONE/state"
 	cp "$dev/mmcblk0p3" "$T/boot-before"
 }
@@ -164,7 +164,7 @@ run() { # stdin, log, args...
 }
 
 newphone
-rm -f "$FAKE_PHONE/noroot"
+rm -f "$FAKE_PHONE/noroot" "$FAKE_PHONE/nomagisk"
 run "" "$T/l0"
 check "already rooted: says so, exit 0" bash -c "[ $code = 0 ] && grep -q 'SUDAH ada root' '$T/l0'"
 check "already rooted: nothing written" unwritten
@@ -255,16 +255,31 @@ for d, _, fs in os.walk("."):
 HAKIOS_MAGISK_APK="$T/Magisk-nosu.apk" run "YA\n" "$T/l12" --boot "$T/boot.img"
 check "no su after the write: says how to grant Shell, exit 1" bash -c "[ $code != 0 ] && grep -q 'Superuser' '$T/l12'"
 
-# a second run after Shell was never granted: boot already has Magisk, it must not become "stock"
+# a second run after Shell was never granted: Magisk already runs in Android, so only the permission is asked for
 newphone
 FAKE_ADB_ROOT=1 run "YA\n" "$T/l14a"
 check "sanity: first run rooted" test $code = 0
-touch "$T/phone/noroot" # Shell's grant taken away
-rm -f "$T/phone/flashed"
-FAKE_ADB_ROOT=1 run "" "$T/l14"
-check "second run: sees Magisk already in boot, writes nothing" bash -c "grep -q 'SUDAH di-patch Magisk' '$T/l14' && [ ! -f '$T/phone/flashed' ]"
-check "second run: no 'stock' image kept for the doctor" bash -c "[ ! -f '$T/out/boot-stock.sha256' ] && [ ! -f '$T/out/boot-stock.img' ] && [ -f '$T/out/boot-current-magisk.img' ]"
-check "second run: says how to grant Shell" bash -c "[ $code != 0 ] && grep -q 'Superuser' '$T/l14'"
+touch "$T/phone/noroot" # Shell never granted
+rm -f "$T/phone/flashed" "$T/phone/su-requests"
+mv "$APK" "$T/apk-away" # nothing to download either
+HAKIOS_MAGISK_APK="$T/none.apk" run "" "$T/l14"
+check "second run: Magisk seen in Android, nothing read, patched or written" bash -c "grep -q 'SUDAH berjalan dalam Android' '$T/l14' && [ ! -f '$T/phone/flashed' ] && [ ! -e '$T/out/boot-stock.img' ] && ! grep -q '1/5' '$T/l14'"
+check "second run: asks su a few times, spaced, says how to grant Shell" bash -c "[ $code != 0 ] && n=\$(wc -l < '$T/phone/su-requests') && [ \$n -ge 1 ] && [ \$n -le 6 ] && grep -q 'Superuser' '$T/l14' && grep -q 'Apps and ADB' '$T/l14'"
+touch "$T/phone/grant-on-request"
+rm -f "$T/phone/installed.apk"
+mv "$T/apk-away" "$APK"
+run "" "$T/l14b"
+check "grant tapped: ROOT BERJAYA, the app put back from deps, nothing flashed" bash -c "[ $code = 0 ] && grep -q 'ROOT BERJAYA' '$T/l14b' && [ -f '$T/phone/installed.apk' ] && [ ! -f '$T/phone/flashed' ]"
+newphone
+rm -f "$T/phone/nomagisk"
+run "" "$T/l14c" --check
+check "--check with Magisk in boot: says only the permission is left" bash -c "[ $code = 0 ] && grep -q 'meminta kebenaran root untuk Shell' '$T/l14c'"
+# the old guard stays for a stock image read through adb root on a phone whose boot has Magisk
+newphone
+rm -f "$T/phone/nomagisk"
+printf MAGISKPATCHED | dd of="$T/phone/dev/block/mmcblk0p3" bs=1 seek=3000 conv=notrunc 2>/dev/null
+FAKE_ADB_ROOT=1 run "" "$T/l14d"
+check "Magisk in boot (seen through adb root): no 'stock' kept, nothing written" bash -c "[ ! -f '$T/out/boot-stock.sha256' ] && [ ! -f '$T/phone/flashed' ]"
 newphone
 cp "$T/boot.img" "$T/patched-file.img"
 printf MAGISKPATCHED | dd of="$T/patched-file.img" bs=1 seek=3000 conv=notrunc 2>/dev/null

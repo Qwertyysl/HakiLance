@@ -8,6 +8,8 @@
 #                                      payload.bin inside), a Xiaomi fastboot ROM (.tgz), or payload.bin
 #   tools/root/root.sh --check         only say what would be done (nothing written, nothing rebooted)
 #
+# Magisk already in boot (rooted before) but Shell without su: only the permission is asked for, nothing else.
+#
 # Where the stock boot comes from, in order: --boot; root that adb already has (a recovery, or "adb root" on a
 # ROM that allows it); a custom recovery (TWRP/OrangeFox: the phone is rebooted to it, after asking); the ROM file,
 # asked for. A boot image from a file must have the same kernel as the phone runs (/proc/version), or it is refused.
@@ -23,6 +25,8 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 # shellcheck source=../lib/common.sh
 . "$ROOT/tools/lib/common.sh"
+# shellcheck source=../lib/flow.sh
+. "$ROOT/tools/lib/flow.sh"
 
 BOOT_FILE="" CHECK=0
 while [ $# -gt 0 ]; do
@@ -42,54 +46,11 @@ PROC_VERSION=${HAKIOS_PROC_VERSION:-/proc/version}
 SYS_BLOCK=${HAKIOS_SYS_BLOCK:-/sys/class/block}
 for v in "$BYNAME" "$PROC_VERSION" "$SYS_BLOCK"; do hk_safe_path "$v" || die "laluan tidak sah: $v"; done
 
-step() { printf '\n==== %s\n' "$*" >&2; }
-yes_no() { # question default(y|n) -> 0 for yes
-	local a
-	printf '%s' "$1" >&2
-	read -r a || a=""
-	case ${a:-$2} in y | Y | ya | YA | Ya) return 0 ;; *) return 1 ;; esac
-}
 unquote() { # a path typed or dragged into the window -> the path as this shell sees it
 	local f=$1
 	f=${f#\'} f=${f%\'} f=${f#\"} f=${f%\"}
 	case $f in [A-Za-z]:\\*) [ "$HK_HOST" = gitbash ] && f=$(cygpath -u "$f") ;; esac
 	printf '%s' "$f"
-}
-adb_state() { hk_adb get-state 2>/dev/null < /dev/null | tr -d '\r'; }
-wait_adb() { # state seconds -> 0 when adb sees the phone in that state
-	local want=$1 left=$2
-	while [ "$left" -gt 0 ]; do
-		[ "$(adb_state)" = "$want" ] && return 0
-		sleep "$POLL"
-		left=$((left - POLL))
-	done
-	return 1
-}
-wait_booted() { # seconds -> 0 when Android has finished booting
-	local left=$1
-	while [ "$left" -gt 0 ]; do
-		if [ "$(adb_state)" = device ] && [ "$(hk_prop sys.boot_completed)" = 1 ]; then return 0; fi
-		sleep "$POLL"
-		left=$((left - POLL))
-	done
-	return 1
-}
-fb() {
-	if [ -n "$HK_SERIAL" ]; then
-		MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "$FASTBOOT" -s "$HK_SERIAL" "$@"
-	else
-		MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "$FASTBOOT" "$@"
-	fi
-}
-fb_var() { fb getvar "$1" 2>&1 | tr -d '\r' | awk -v k="$1" -F': *' '$1 == k { print $2; exit }'; }
-wait_fastboot() { # seconds
-	local left=$1
-	while [ "$left" -gt 0 ]; do
-		fb devices 2>/dev/null | tr -d '\r' | awk '$2 == "fastboot"' | grep -q . && return 0
-		sleep "$POLL"
-		left=$((left - POLL))
-	done
-	return 1
 }
 bootimg() { hk_python "$ROOT/tools/root/bootimg.py" "$@"; }
 img_fact() { awk -F= -v k="$1" '$1 == k { sub(/^[^=]*=/, ""); print; exit }' "$2"; }
@@ -119,6 +80,31 @@ if hk_find_root; then
 		ok "Phone SUDAH ada root: $HK_ROOT_MODE. Tiada apa perlu dibuat."
 		echo "Seterusnya: menu 4 (Backup penuh)."
 		exit 0
+	fi
+fi
+
+# ---- Magisk already in boot: nothing to patch or flash, only Shell's permission to ask for -----------------------------
+if [ $ADBD_ROOT = 0 ] && [ "$(adb_state)" = device ]; then
+	mv=$(magisk_version)
+	if [ -n "$mv" ]; then
+		ok "Magisk $mv SUDAH berjalan dalam Android (boot sudah di-patch): tiada patch, flash atau muat turun semula"
+		if [ $CHECK = 1 ]; then
+			echo
+			echo "Semakan sahaja. Root akan: meminta kebenaran root untuk Shell daripada Magisk (dialog pada phone)."
+			exit 0
+		fi
+		step "Kebenaran root untuk Shell"
+		if wait_su "$ROOT_WAIT"; then
+			echo >&2
+			ok "ROOT BERJAYA: $HK_ROOT_MODE"
+			echo "Seterusnya: menu 4 (Backup penuh), kemudian menu 2 (Periksa phone)."
+			exit 0
+		fi
+		cat >&2 <<EOF
+[!] Shell belum mendapat root dalam $((ROOT_WAIT / 60)) minit. Ikut langkah dalam aplikasi Magisk di atas
+    (Superuser > Shell: ON), kemudian menu 12 lagi: ia terus ke langkah ini.
+EOF
+		exit 1
 	fi
 fi
 
@@ -474,30 +460,17 @@ EOF
 	exit 1
 fi
 ok "Android sudah boot"
-hk_sh "monkey -p com.topjohnwu.magisk -c android.intent.category.LAUNCHER 1" > /dev/null 2>&1 || true
-cat >&2 <<'EOF'
-
-Pada phone (aplikasi Magisk sepatutnya terbuka sendiri):
-  - Jika Magisk minta "Requires Additional Setup": tekan OK (phone reboot sekali; skrip ini terus menunggu).
-  - Apabila muncul "Superuser Request" untuk Shell: tekan GRANT / Benarkan (pilih "Forever" jika ada).
-EOF
-left=$ROOT_WAIT
-HK_SU="" HK_ROOT_MODE=""
-while [ "$left" -gt 0 ]; do
-	if [ "$(adb_state)" = device ] && hk_find_root && [ "$HK_ROOT_MODE" != adbd ]; then
-		echo "rooted=$(date '+%Y-%m-%d %H:%M:%S') $HK_ROOT_MODE" >> "$INFO"
-		echo >&2
-		ok "ROOT BERJAYA: $HK_ROOT_MODE"
-		echo "Boot asal dan imej Magisk: $OUT"
-		echo "Seterusnya: menu 4 (Backup penuh), kemudian menu 2 (Periksa phone)."
-		exit 0
-	fi
-	sleep "$POLL"
-	left=$((left - POLL))
-done
+if wait_su "$ROOT_WAIT"; then
+	echo "rooted=$(date '+%Y-%m-%d %H:%M:%S') $HK_ROOT_MODE" >> "$INFO"
+	echo >&2
+	ok "ROOT BERJAYA: $HK_ROOT_MODE"
+	echo "Boot asal dan imej Magisk: $OUT"
+	echo "Seterusnya: menu 4 (Backup penuh), kemudian menu 2 (Periksa phone)."
+	exit 0
+fi
 cat >&2 <<EOF
 [!] Magisk dipasang, tetapi Shell belum mendapat root dalam $((ROOT_WAIT / 60)) minit.
-    Buka Magisk > ikon perisai (Superuser) > hidupkan "Shell". Kemudian menu 2 (Periksa phone) untuk sahkan.
-    Jika aplikasi Magisk tiada: pasang $APK (adb install), buka sekali.
+    Buka Magisk > ikon perisai (Superuser) > hidupkan "Shell". Kemudian menu 12 lagi: Magisk sudah dalam boot,
+    jadi ia terus meminta kebenaran (tiada patch atau flash semula).
 EOF
 exit 1

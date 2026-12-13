@@ -103,7 +103,7 @@ for d in "$ROOT"/backup/lancelot-*; do [ -f "$d/MANIFEST.tsv" ] && BK=$d; done
 manifest_ok() { awk -F'\t' -v n="$1" 'NR > 1 && $1 == n && $5 == "OK" { found = 1 } END { exit !found }' "$BK/MANIFEST.tsv"; }
 if [ -z "$BK" ]; then
 	row FAIL backup "tiada backup: menu 4 (Backup penuh)"
-elif ! bash "$ROOT/tools/backup/verify.sh" "$BK" > "$BUILD/verify.log" 2>&1; then
+elif ! hk_verify_backup "$BK" "$BUILD/verify.log"; then
 	row FAIL backup "$BK tidak lulus pengesahan (build/verify.log)"
 elif ! manifest_ok gpt_head || ! manifest_ok gpt_tail || ! manifest_ok boot; then
 	row FAIL backup "$BK tiada gpt_head/gpt_tail/boot yang OK"
