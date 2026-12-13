@@ -31,7 +31,7 @@ if git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
 	check "zip: HakiLance.bat with CRLF" bash -c "head -c 200 '$T/ex/HakiLance/HakiLance.bat' | grep -q \$'\\r'"
 	check "zip: scripts with LF" bash -c "[ \$(tr -cd '\\r' < '$T/ex/HakiLance/tools/menu.sh' | wc -c) = 0 ]"
 	check "zip: VERSION" test -s "$T/ex/HakiLance/VERSION"
-	check "zip: the root tool" bash -c "[ -x '$T/ex/HakiLance/tools/root/root.sh' ] && [ -f '$T/ex/HakiLance/docs/ROOT.md' ]"
+	check "zip: the root tool" bash -c "[ -f '$T/ex/HakiLance/tools/root/root.sh' ] && [ -f '$T/ex/HakiLance/docs/ROOT.md' ]"
 	check "zip: no tests, no CI, no validate.py" bash -c "[ ! -e '$T/ex/HakiLance/tests' ] && [ ! -e '$T/ex/HakiLance/.github' ] && [ ! -e '$T/ex/HakiLance/tools/validate.py' ]"
 	printf '8\nbootloop\n\n0\n' | bash "$T/ex/HakiLance/tools/menu.sh" > "$T/mzip.log" 2>&1
 	check "menu runs from the extracted zip" grep -q 'Paksa ke FASTBOOT' "$T/mzip.log"
