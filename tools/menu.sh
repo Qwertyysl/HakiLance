@@ -43,7 +43,10 @@ pick_backup() { # -> a backup folder (the newest, unless another is typed)
 	b=${b:-$def}
 	b=${b#\'} b=${b%\'} b=${b#\"} b=${b%\"}
 	case $b in [A-Za-z]:\\*) [ "$HK_HOST" = gitbash ] && b=$(cygpath -u "$b") ;; esac
-	[ -n "$b" ] && [ -f "$b/MANIFEST.tsv" ] || { warn "bukan folder backup: ${b:-(kosong)}"; return 1; }
+	if [ -z "$b" ] || [ ! -f "$b/MANIFEST.tsv" ]; then
+		warn "bukan folder backup: ${b:-(kosong)}"
+		return 1
+	fi
 	printf '%s' "$b"
 }
 
