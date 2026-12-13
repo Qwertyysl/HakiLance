@@ -72,6 +72,13 @@ check "second run keeps a full manifest" test "$(wc -l < "$B/MANIFEST.tsv")" -eq
 check "--only into an existing backup keeps the other rows" test "$(wc -l < "$B/MANIFEST.tsv")" -eq 20
 check "... and SHA256SUMS still covers every image" bash -c "cd '$B' && test \$(wc -l < SHA256SUMS) -eq 19 && sha256sum -c --quiet SHA256SUMS"
 check "--with-super reads super" bash -c "'$ROOT/tools/backup/backup.sh' --out '$T/b2' --only super --with-super >/dev/null 2>&1; test -f '$T/b2/partitions/super.img'"
+HAKIOS_BIG_BYTES=1 "$ROOT/tools/backup/backup.sh" --out "$T/b5" --only super --with-super > "$T/big.log" 2>&1
+check "large item: says what it does, image intact, helper removed" bash -c "grep -q 'super: menyalin ke komputer' '$T/big.log' && grep -q 'super .*OK' '$T/big.log' && cmp -s '$T/b5/partitions/super.img' '$T/b2/partitions/super.img' && [ ! -f '$FAKE_PHONE/tmp/hakios-enum.sh' ]"
+HAKIOS_BIG_BYTES=1 FAKE_EXEC_SLOW=7 "$ROOT/tools/backup/backup.sh" --out "$T/b6" --only super --with-super > "$T/big3.log" 2>&1
+check "slow copy: progress with speed and time left, then OK" bash -c "grep -q 'minit lagi' '$T/big3.log' && grep -q 'super .*OK' '$T/big3.log'"
+rm -f "$T/b5/MANIFEST.tsv" # a run cut off before its end
+HAKIOS_BIG_BYTES=1 "$ROOT/tools/backup/backup.sh" --out "$T/b5" --only super --with-super > "$T/big2.log" 2>&1
+check "carried on after a cut-off run: nothing copied again" bash -c "! grep -q 'menyalin ke komputer' '$T/big2.log' && grep -q 'super .*OK' '$T/big2.log'"
 check "--only of a non-critical set exits 0" "$ROOT/tools/backup/backup.sh" --out "$T/b3" --only metadata
 check "wrong model refused" bash -c "! FAKE_DEVICE=merlinx '$ROOT/tools/backup/backup.sh' --out '$T/b4' 2>/dev/null"
 

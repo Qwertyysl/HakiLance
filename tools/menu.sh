@@ -90,9 +90,27 @@ EOF
 	3) run diag/preflight.sh ;;
 	4)
 		echo
-		echo "Backup membaca setiap partition (10-20 minit). Phone: Android, root, bateri >= 30%."
-		extra=$(ask "Termasuk super (sistem, ~9 GB)? [y/N] ")
-		case $extra in y | Y | ya | YA) run backup/backup.sh --with-super ;; *) run backup/backup.sh ;; esac
+		echo "Backup membaca setiap partition. Phone: Android, root, bateri >= 30%."
+		echo "Tanpa super: beberapa minit. Dengan super (~9 GB): 20-40 minit, bergantung pada kabel/port USB."
+		bargs=()
+		# the newest backup: an interrupted one is carried on (what was read and has not changed is not sent again)
+		last=""
+		for d in "$ROOT"/backup/lancelot-*; do [ -d "$d/partitions" ] && last=$d; done
+		if [ -n "$last" ] && [ ! -f "$last/MANIFEST.tsv" ]; then
+			c2=$(ask "Backup terakhir tidak selesai ($(basename "$last")). Sambung? Yang sudah dibaca tidak dihantar semula. [Y/n] ")
+			case $c2 in n | N) ;; *) bargs+=(--out "$last") ;; esac
+		fi
+		extra=$(ask "Termasuk super (sistem, ~9 GB; ada juga dalam ROM Xiaomi)? [y/N] ")
+		case $extra in
+		y | Y | ya | YA)
+			bargs+=(--with-super)
+			if [ ${#bargs[@]} = 1 ] && [ -n "$last" ] && [ -f "$last/MANIFEST.tsv" ]; then
+				c3=$(ask "Tambah super ke backup terakhir ($(basename "$last")) dan bukan backup baru? [Y/n] ")
+				case $c3 in n | N) ;; *) bargs+=(--out "$last") ;; esac
+			fi
+			;;
+		esac
+		run backup/backup.sh "${bargs[@]}"
 		;;
 	5) if b=$(pick_backup); then run backup/verify.sh "$b"; else pause; fi ;;
 	6)

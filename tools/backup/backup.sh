@@ -209,6 +209,30 @@ phone_sha() { # read-command -> the phone's SHA-256 of that stream, or nothing
 	printf '%s' "$h"
 }
 
+# A large item shows how far it is (size of what has arrived, speed, time left) instead of a silent wait.
+BIG=${HAKIOS_BIG_BYTES:-$((64 << 20))}
+PROG_PID=""
+progress() { # file total name: prints until killed
+	local f=$1 total=$2 n=$3 t0 got el rate eta
+	t0=$(date +%s)
+	while sleep 5; do
+		got=$(host_size "$f" 2> /dev/null) || got=0
+		el=$(($(date +%s) - t0))
+		[ "$el" -gt 0 ] || continue
+		rate=$((got / el))
+		if [ "$rate" -gt 0 ]; then eta=$(((total - got) / rate / 60 + 1)); else eta="?"; fi
+		printf '\r  %-22s %10s / %-10s %10s/s  ~%s minit lagi   ' "$n" "$(human "$got")" "$(human "$total")" "$(human "$rate")" "$eta" >&2
+	done
+}
+stop_progress() {
+	[ -n "$PROG_PID" ] || return 0
+	kill "$PROG_PID" 2> /dev/null || true
+	wait "$PROG_PID" 2> /dev/null || true # its exit status is the kill's, not a failure
+	PROG_PID=""
+	printf '\r%100s\r' '' >&2
+}
+trap 'stop_progress; hk_sh "rm -f $REMOTE_ENUM" >/dev/null 2>&1 || true' EXIT
+
 # Written beside, and moved in place only when every item has been through: an interrupted run leaves the last
 # complete MANIFEST.tsv and SHA256SUMS as they were. SHA256SUMS is made from MANIFEST.tsv at the end.
 MANIFEST="$OUT/MANIFEST.tsv"
@@ -222,12 +246,20 @@ for i in "${!I_NAME[@]}"; do
 	live="" # the last read of a partition that kept changing: kept only if nothing better exists
 	t0=$(date +%s)
 	for try in $(seq 1 $TRIES); do
+		[ "$size" -lt "$BIG" ] || info "$name ($(human "$size")): phone mengira SHA-256 dahulu (lebih kurang $((size / 104857600 + 1)) s)"
 		before=$(phone_sha "$rd") || { warn "$name: phone tidak dapat mengira SHA-256 (cubaan $try)"; continue; }
 		if [ -f "$file" ] && [ "$(host_size "$file")" = "$size" ] && [ "$(host_sha256 "$file")" = "$before" ]; then
 			status=OK sha=$before
 			break # read in an earlier run, and the partition has not changed since: nothing is transferred
 		fi
+		if [ "$size" -ge "$BIG" ]; then
+			info "$name: menyalin ke komputer"
+			: > "$file.part"
+			progress "$file.part" "$size" "$name" &
+			PROG_PID=$!
+		fi
 		hk_root_exec_out "$rd" > "$file.part" || true
+		stop_progress
 		got=$(host_size "$file.part")
 		if [ "$got" != "$size" ]; then
 			warn "$name: dapat $got bait, sepatutnya $size (cubaan $try)"

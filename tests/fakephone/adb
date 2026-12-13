@@ -44,6 +44,8 @@ push) cp "$1" "$2"; echo "$1: 1 file pushed." ;;
 pull) cp -R "$1" "$2"; echo "$1: pulled." ;;
 shell) PATH="$BIN:$PATH" sh -c "$*" | sed 's/$/\r/' ;; # adb with a pty ends lines with CR
 exec-out)
+	# FAKE_EXEC_SLOW=<seconds>: a slow USB link (the bytes arrive after that long)
+	[ -z "${FAKE_EXEC_SLOW:-}" ] || [[ "$*" != *"dd if="* ]] || sleep "$FAKE_EXEC_SLOW"
 	# FAKE_CORRUPT=<device name>: one transfer of it is damaged (while $FAKE_PHONE/corrupt-once exists), or every
 	# transfer with FAKE_CORRUPT_ALWAYS=1
 	if [ -n "${FAKE_CORRUPT:-}" ] && { [ -f "$FAKE_PHONE/corrupt-once" ] || [ -n "${FAKE_CORRUPT_ALWAYS:-}" ]; } &&
