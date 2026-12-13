@@ -260,9 +260,46 @@ check "install: boot changed since menu 13: refused" bash -c "[ $code != 0 ] && 
 echo device > "$P/state"
 go uninstall.sh "2\nbukan\n" "$T/u2"
 check "uninstall 2: YA not typed: table not written" bash -c "[ $code != 0 ] && same_table '$IB/gpt-new-head.img' '$IB/gpt-new-tail.img'"
+# a full backup made AFTER installing has xnusys in its table: never the one put back
+nb="$R/backup/lancelot-20270101-000000"
+mkdir -p "$nb/partitions"
+cp "$IB/gpt-new-head.img" "$nb/partitions/gpt_head.img"
+cp "$IB/gpt-new-tail.img" "$nb/partitions/gpt_tail.img"
+{
+	printf 'name\tsource\tbytes\tsha256\tstatus\n'
+	for n in gpt_head gpt_tail; do printf '%s\tx\t%s\t%s\tOK\n' $n "$(wc -c < "$nb/partitions/$n.img")" "$(sha256sum "$nb/partitions/$n.img" | cut -d' ' -f1)"; done
+} > "$nb/MANIFEST.tsv"
+mkdir -p "$T/away"
+mv "$R"/backup/install-* "$R/backup/lancelot-20260101-000000" "$T/away/"
+echo device > "$P/state"
+go uninstall.sh "2\nYA\n" "$T/u2b"
+check "uninstall 2: only a table with xnusys: refused, nothing written" bash -c "[ $code != 0 ] && grep -q 'tiada jadual partition dari sebelum HakiOS' '$T/u2b' && same_table '$nb/partitions/gpt_head.img' '$nb/partitions/gpt_tail.img'"
+mv "$T"/away/* "$R/backup/"
 echo device > "$P/state"
 wipes=$(grep -c '^wipe' "$P/flashed")
 go uninstall.sh "2\nYA\nn\n" "$T/u3"
 check "uninstall 2: the backup's table back, Magisk boot, no wipe" bash -c "[ $code = 0 ] && same_table '$T/gh.img' '$T/gt.img' && cmp -s '$P/dev/block/mmcblk0p20' '$T/boot-before' && [ \$(grep -c '^wipe' '$P/flashed') = $wipes ]"
 check "uninstall 2: after the reboot no xnusys" test ! -e "$P/dev/block/by-name/xnusys"
+
+# ---- install.sh: taken up again where it stopped ----
+newphone
+go check.sh "" /dev/null
+mkout
+FAKE_WIPE_FAIL=1 go install.sh "n\nPADAM\n" "$T/r1"
+check "wipe fails after the new table: stops in FASTBOOT, says run again" bash -c "[ $code != 0 ] && grep -q 'menu 15 lagi' '$T/r1' && grep -q '^carved=' '$B/install-state.txt' && ! grep -q '^wiped=' '$B/install-state.txt' && [ \"\$(cat '$P/state')\" = fastboot ]"
+FAKE_GRANT_ON_INSTALL=1 go install.sh "PADAM\nYA\n" "$T/r2"
+check "run again from FASTBOOT: wiped, then the rest" bash -c "grep -q 'Menyambung' '$T/r2' && grep -q '^wipe' '$P/flashed' && grep -q 'boot HakiOS ditulis' '$T/r2' && cmp -s -n 65536 '$P/dev/block/xnusys-part' '$B/out/system.apfs'"
+
+newphone
+go check.sh "" /dev/null
+mkout
+# a run cut off while writing the table: the new table is on the disk, the state file says only "carving"
+cd2="$R/backup/install-cut"
+mkdir -p "$cd2"
+python3 "$GPT" carve "$T/gh.img" "$T/gt.img" $TOTAL "$cd2/gpt-new-head.img" "$cd2/gpt-new-tail.img" > /dev/null
+dd if="$cd2/gpt-new-head.img" of="$P/dev/block/mmcblk0" conv=notrunc 2>/dev/null
+dd if="$cd2/gpt-new-tail.img" of="$P/dev/block/mmcblk0" bs=512 seek=$((TOTAL - 33)) conv=notrunc 2>/dev/null
+echo "carving=$cd2" > "$B/install-state.txt"
+FAKE_GRANT_ON_INSTALL=1 go install.sh "PADAM\nYA\n" "$T/r3"
+check "cut off while writing the table: found on the disk, wiped, installed" bash -c "grep -q 'larian sebelum ini sudah ada' '$T/r3' && grep -q '^wipe' '$P/flashed' && grep -q 'boot HakiOS ditulis' '$T/r3' && ! grep -q BERBEZA '$T/r3'"
 echo "$pass checks passed"

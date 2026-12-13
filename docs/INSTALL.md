@@ -63,7 +63,9 @@ Dua soalan ditanya:
 ## Menu 15: Pasang HakiOS
 
 Menu 15 ada tiga peringkat. Setiap peringkat diperiksa selepas ditulis. Jika ia terhenti, pilih menu 15 lagi:
-ia bersambung dari tempat ia berhenti (keadaan disimpan dalam `build/install-state.txt`).
+ia bersambung dari tempat ia berhenti (keadaan disimpan dalam `build/install-state.txt`). Ini termasuk keadaan
+paling sensitif: jadual baru sudah ditulis tetapi data belum dipadam. Dalam keadaan itu, jangan cuba guna Android.
+Jalankan menu 15 lagi, sama ada phone dalam Android atau FASTBOOT, dan ia akan memadam data dahulu.
 
 **1. Partition xnusys. Langkah ini MEMADAM DATA phone**, dan hanya dibuat sekali.
 
@@ -76,7 +78,8 @@ ia bersambung dari tempat ia berhenti (keadaan disimpan dalam `build/install-sta
   permainan) tidak termasuk. Guna backup aplikasi itu sendiri (contohnya Google Drive dalam WhatsApp) dahulu.
 - Kau taip `PADAM`. Jadual baru ditulis dan dibaca semula. Jika apa yang dibaca semula tidak sama, jadual lama
   ditulis semula serta-merta dan tiada data dipadam.
-- `fastboot -w` memadam data. Android bermula seperti baru. Lengkapkan persediaan awal, hidupkan USB debugging,
+- `fastboot -w` memadam data. **Selepas reset, phone mungkin meminta akaun Google atau Mi yang ada sekarang**
+  (kunci anti-curi): pastikan kau tahu kata laluannya sebelum menaip `PADAM`. Android bermula seperti baru. Lengkapkan persediaan awal, hidupkan USB debugging,
   kemudian dalam Magisk benarkan **Shell** (GRANT). Skrip ini menunggu.
 
 **2. Imej sistem.** `system.apfs` dihantar ke phone, disemak (SHA-256), ditulis ke `xnusys` dan dibaca semula.
@@ -98,7 +101,9 @@ menu 9).
 
 1. **Kembali ke Android biasa**: boot Magisk (`build/inputs/boot-magisk.img`, disemak dengan SHA-256nya) ditulis
    semula. Data kekal dan partition xnusys tidak diubah.
-2. **Seperti 1, dan pulihkan jadual partition asal** dari backup (xnusys dibuang). Data kekal, tetapi Android
+2. **Seperti 1, dan pulihkan jadual partition asal** (xnusys dibuang). Jadual itu diambil dari salinan yang dibuat
+   oleh menu 15 (`backup/install-*`), atau dari backup penuh yang dibuat sebelum HakiOS. Jadual yang sudah ada
+   xnusys (backup yang dibuat selepas pemasangan) tidak akan digunakan. Data kekal, tetapi Android
    belum menggunakan semula 4 GiB itu. Untuk mendapatkannya semula, data perlu dipadam sekali lagi. Ini
    ditawarkan, tetapi hanya dibuat jika kau jawab `y` dan menaip `PADAM`.
 

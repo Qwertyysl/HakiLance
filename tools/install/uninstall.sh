@@ -3,7 +3,7 @@
 #
 #   1. boot    the Magisk boot the loader was packed into (build/inputs/boot-magisk.img, checked by its SHA-256),
 #              written back: phones boot straight into Android again. Works from Android or FASTBOOT.
-#   2. + GPT   also the partition table from your backup (no xnusys). Android needs root for this. Your data
+#   2. + GPT   also the partition table from before the install (backup/install-*, or a full backup without xnusys). Android needs root for this. Your data
 #              stays: userdata simply keeps the size it has now; wiping once more (offered, not done unless you
 #              say so) gives Android the 4 GiB back.
 #
@@ -32,8 +32,6 @@ MB="$BUILD/inputs/boot-magisk.img"
 { [ -f "$MB" ] && [ -f "$BUILD/inputs/boot-magisk.sha256" ]; } || die "tiada build/inputs/boot-magisk.img: guna menu 7 (Doktor) dari FASTBOOT, ia menawarkan boot dari backup"
 want=$(cat "$BUILD/inputs/boot-magisk.sha256" 2>/dev/null)
 [ "$(host_sha256 "$MB")" = "$want" ] || die "build/inputs/boot-magisk.img rosak (SHA-256): guna menu 7 (Doktor), boot dari backup"
-BK=""
-for d in "$ROOT"/backup/lancelot-*; do [ -f "$d/MANIFEST.tsv" ] && BK=$d; done
 
 cat >&2 <<'EOF'
 Buang HakiOS:
@@ -47,13 +45,31 @@ case $c in 1 | 2) ;; *) echo "Dibatalkan." >&2; exit 1 ;; esac
 
 if [ "$c" = 2 ]; then
 	step "Jadual partition asal"
-	[ -n "$BK" ] || die "tiada backup dengan jadual partition"
-	for w in head tail; do
-		f="$BK/partitions/gpt_$w.img"
-		sha=$(awk -F'\t' -v n="gpt_$w" 'NR > 1 && $1 == n && $5 == "OK" { print $4 }' "$BK/MANIFEST.tsv")
-		if [ ! -f "$f" ] || [ -z "$sha" ] || [ "$(host_sha256 "$f")" != "$sha" ]; then die "gpt_$w dalam backup tiada atau rosak"; fi
+	# the table from before the install: the copy menu 15 took (backup/install-*, checked against the backup then), or a
+	# full backup made before it. Never a table that already has xnusys (a backup made after installing).
+	ohead="" otail=""
+	no_xnusys() { hk_python "$ROOT/tools/install/gpt.py" info "$1" > "$BUILD/gpt-restore.txt" 2> /dev/null && ! grep -q '^xnusys ' "$BUILD/gpt-restore.txt"; }
+	for d in "$ROOT"/backup/install-*; do
+		if [ -s "$d/gpt-old-head.img" ] && [ -s "$d/gpt-old-tail.img" ] && no_xnusys "$d/gpt-old-head.img"; then
+			ohead="$d/gpt-old-head.img" otail="$d/gpt-old-tail.img"
+		fi
 	done
-	hk_python "$ROOT/tools/install/gpt.py" info "$BK/partitions/gpt_head.img" > /dev/null || die "jadual dalam backup tidak sah"
+	if [ -z "$ohead" ]; then
+		for d in "$ROOT"/backup/lancelot-*; do
+			[ -f "$d/MANIFEST.tsv" ] || continue
+			good=1
+			for w in head tail; do
+				f="$d/partitions/gpt_$w.img"
+				sha=$(awk -F'\t' -v n="gpt_$w" 'NR > 1 && $1 == n && $5 == "OK" { print $4 }' "$d/MANIFEST.tsv")
+				if [ ! -f "$f" ] || [ -z "$sha" ] || [ "$(host_sha256 "$f")" != "$sha" ]; then good=0; fi
+			done
+			if [ $good = 1 ] && no_xnusys "$d/partitions/gpt_head.img"; then
+				ohead="$d/partitions/gpt_head.img" otail="$d/partitions/gpt_tail.img"
+			fi
+		done
+	fi
+	[ -n "$ohead" ] || die "tiada jadual partition dari sebelum HakiOS (backup/install-* atau backup penuh tanpa xnusys)"
+	info "jadual asal: $ohead"
 	[ "$(adb_state)" = device ] || die "langkah ini perlukan Android dengan root: hidupkan ke Android, kemudian ulang"
 	hk_pick_device
 	if ! hk_find_root || [ "$HK_ROOT_MODE" = adbd ]; then die "tiada root (su): menu 12"; fi
@@ -63,7 +79,7 @@ if [ "$c" = 2 ]; then
 		printf '%s %s' "$(hk_root_sh "dd if=$EMMC bs=512 count=34 2>/dev/null | sha256sum" | awk '{ print $1 }')" \
 			"$(hk_root_sh "dd if=$EMMC bs=512 skip=$((total - 33)) count=33 2>/dev/null | sha256sum" | awk '{ print $1 }')"
 	}
-	goal="$(host_sha256 "$BK/partitions/gpt_head.img") $(host_sha256 "$BK/partitions/gpt_tail.img")"
+	goal="$(host_sha256 "$ohead") $(host_sha256 "$otail")"
 	if [ "$(readback)" = "$goal" ]; then
 		ok "jadual partition sudah sama dengan backup"
 	else
@@ -71,8 +87,9 @@ if [ "$c" = 2 ]; then
 		R="$HK_REMOTE_TMP/hakios-gpt"
 		hk_sh "rm -rf $R; mkdir -p $R" > /dev/null
 		for w in head tail; do
-			hk_adb push "$(hk_host_path "$BK/partitions/gpt_$w.img")" "$R/$w" < /dev/null > /dev/null 2>&1 || die "tidak dapat dihantar"
-			[ "$(hk_sh "sha256sum $R/$w" | awk '{ print $1 }')" = "$(host_sha256 "$BK/partitions/gpt_$w.img")" ] || die "rosak semasa dihantar"
+			if [ $w = head ]; then f=$ohead; else f=$otail; fi
+			hk_adb push "$(hk_host_path "$f")" "$R/$w" < /dev/null > /dev/null 2>&1 || die "tidak dapat dihantar"
+			[ "$(hk_sh "sha256sum $R/$w" | awk '{ print $1 }')" = "$(host_sha256 "$f")" ] || die "rosak semasa dihantar"
 		done
 		hk_root_sh "dd if=$R/head of=$EMMC bs=512 count=34 2>/dev/null; dd if=$R/tail of=$EMMC bs=512 seek=$((total - 33)) count=33 2>/dev/null; sync" > /dev/null
 		hk_sh "rm -rf $R" > /dev/null
@@ -83,7 +100,10 @@ if [ "$c" = 2 ]; then
 fi
 
 step "Boot Magisk"
-to_fastboot || die "tidak dapat ke FASTBOOT (tahan Volume Bawah + Power, kemudian ulang menu 16)"
+if ! to_fastboot; then
+	[ "$c" != 2 ] || warn "jadual partition asal SUDAH dipulihkan, tetapi boot masih boot HakiOS"
+	die "tidak dapat ke FASTBOOT. Tahan Volume Bawah + Power sehingga FASTBOOT, kemudian menu 16, pilihan 1."
+fi
 fb_flash boot "$MB" || { fb reboot > /dev/null 2>&1 || true; die "fastboot flash boot gagal"; }
 state_set boot "magisk"
 ok "boot Magisk ditulis: phone boot terus ke Android"

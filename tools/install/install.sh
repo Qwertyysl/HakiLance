@@ -36,6 +36,31 @@ ROOT_WAIT=${HAKIOS_ROOT_WAIT:-900}
 for v in "$BYNAME" "$EMMC" "$SECTORS_FILE" "$SDCARD" "$HK_REMOTE_TMP"; do hk_safe_path "$v" || die "laluan tidak sah: $v"; done
 GPT="$ROOT/tools/install/gpt.py"
 
+# after the new table is written: wipe userdata (its filesystem no longer fits the smaller partition), then wait for
+# the fresh Android. Also where a run that stopped in between is taken up again (from Android or from FASTBOOT).
+wipe_and_wait() {
+	info "memadam data (fastboot -w)"
+	to_fastboot || die "jadual baru sudah ditulis tetapi data belum dipadam. Bawa phone ke FASTBOOT dan jalankan menu 15 lagi."
+	if ! fb -w; then
+		warn "fastboot -w gagal: cuba erase"
+		fb erase userdata || die "data tidak dapat dipadam. Phone dalam FASTBOOT: jalankan menu 15 lagi, atau boot recovery > Wipe data."
+		fb erase metadata > /dev/null 2>&1 || true
+	fi
+	state_set wiped "$(date '+%F %T')"
+	fb reboot > /dev/null 2>&1 || true
+	cat >&2 <<-EOF
+
+	Android sedang bermula SEPERTI BARU (boot pertama boleh ambil 5-10 minit). Pada phone:
+	  1. Lengkapkan persediaan awal (bahasa, WiFi, akaun: boleh langkau). Jika phone minta akaun Google atau Mi
+	     yang dahulu (kunci selepas reset), log masuk dengan akaun itu.
+	  2. Settings > About phone > ketik "MIUI version"/"Build number" 7 kali.
+	  3. Developer options > USB debugging: ON. Sambung USB, tekan "Allow" (tanda "Always allow").
+	  Jika phone masuk recovery dengan mesej "can't load Android system": pilih Wipe data / Factory reset.
+	Skrip ini menunggu (sehingga $((SETUP_WAIT / 60)) minit)...
+	EOF
+	wait_booted "$SETUP_WAIT" || die "phone tidak kembali dengan USB debugging dalam $((SETUP_WAIT / 60)) minit. Bila sedia: menu 15 lagi (ia bersambung dari sini)."
+}
+
 # ---- 0. what is here, what is on the phone --------------------------------------------------------------------------
 hk_find_adb
 hk_find_fastboot
@@ -58,6 +83,20 @@ SECS=$(awk -F= '$1 == "secs" { print $2 }' "$OUT/BUILD-INFO.txt")
 [ "$(dd if="$SYS_IMG" bs=1 skip=32 count=4 2>/dev/null)" = NXSB ] || die "system.apfs bukan bekas APFS"
 ok "hasil binaan sah ($(human "$(host_size "$SYS_IMG")") sistem)"
 
+BK=""
+for d in "$ROOT"/backup/lancelot-*; do [ -f "$d/MANIFEST.tsv" ] && BK=$d; done
+[ -n "$BK" ] || die "tiada backup: menu 4 (Backup penuh). Tiada apa ditulis tanpa backup."
+
+# a run that stopped after writing the new table and before the wipe: the wipe is all that is left of stage 1
+REROOT=0 XDIR=""
+if [ -n "$(state_get carved)" ] && [ -z "$(state_get wiped)" ]; then
+	step "1/3 Menyambung: jadual partition baru sudah ditulis, data belum dipadam"
+	typed PADAM "Data phone mesti dipadam sekarang (fastboot -w): Android tidak boleh guna data lama atas partition yang
+sudah dipotong." || { echo "Dibatalkan. Phone belum boleh digunakan sehingga data dipadam: menu 15 lagi." >&2; exit 1; }
+	wipe_and_wait
+	REROOT=1
+fi
+
 st=$(adb_state)
 if [ "$st" != device ]; then
 	if wait_fastboot "$FL_POLL"; then die "phone dalam FASTBOOT: hidupkan ke Android (fastboot reboot), kemudian ulang"; fi
@@ -73,20 +112,18 @@ if ! hk_find_root || [ "$HK_ROOT_MODE" = adbd ]; then
 	fi
 fi
 
-BK=""
-for d in "$ROOT"/backup/lancelot-*; do [ -f "$d/MANIFEST.tsv" ] && BK=$d; done
-[ -n "$BK" ] || die "tiada backup: menu 4 (Backup penuh). Tiada apa ditulis tanpa backup."
 info "mengesahkan backup $BK"
 bash "$ROOT/tools/backup/verify.sh" "$BK" > "$BUILD/verify.log" 2>&1 || die "backup $BK tidak lulus pengesahan (build/verify.log). Tiada apa ditulis."
 ok "backup disahkan: $BK"
 IB="$ROOT/backup/install-$(date +%Y%m%d-%H%M%S)"
 
 # ---- 1. xnusys -------------------------------------------------------------------------------------------------------
-REROOT=0
-if [ -n "$HK_ROOT_MODE" ] && [ "$HK_ROOT_MODE" != adbd ]; then
-	XDIR=$(hk_byname_for "$BYNAME" xnusys) || XDIR=""
-else
-	XDIR="" REROOT=1
+if [ $REROOT = 0 ]; then
+	if [ -n "$HK_ROOT_MODE" ] && [ "$HK_ROOT_MODE" != adbd ]; then
+		XDIR=$(hk_byname_for "$BYNAME" xnusys) || XDIR=""
+	else
+		REROOT=1
+	fi
 fi
 if [ -z "$XDIR" ] && [ $REROOT = 0 ]; then
 	step "1/3 Partition xnusys (MEMADAM DATA phone)"
@@ -95,6 +132,18 @@ if [ -z "$XDIR" ] && [ $REROOT = 0 ]; then
 	mkdir -p "$IB"
 	hk_root_exec_out "dd if=$EMMC bs=512 count=34 2>/dev/null" > "$IB/gpt-old-head.img"
 	hk_root_exec_out "dd if=$EMMC bs=512 skip=$((total - 33)) count=33 2>/dev/null" > "$IB/gpt-old-tail.img"
+	# a run stopped while writing the new table: it may be on the disk already
+	cv=$(state_get carving)
+	if [ -n "$cv" ] && [ -f "$cv/gpt-new-head.img" ] && cmp -s "$IB/gpt-old-head.img" "$cv/gpt-new-head.img" &&
+		cmp -s "$IB/gpt-old-tail.img" "$cv/gpt-new-tail.img"; then
+		info "jadual baru dari larian sebelum ini sudah ada pada phone"
+		state_set carved "$cv"
+		typed PADAM "Data phone mesti dipadam sekarang (fastboot -w)." || { echo "Dibatalkan. Menu 15 lagi bila sedia." >&2; exit 1; }
+		wipe_and_wait
+		REROOT=1
+	fi
+fi
+if [ -z "$XDIR" ] && [ $REROOT = 0 ]; then
 	for w in head tail; do
 		[ "$(host_sha256 "$IB/gpt-old-$w.img")" = "$(host_sha256 "$BK/partitions/gpt_$w.img")" ] ||
 			die "jadual partition phone ($w) BERBEZA dari backup: buat backup baru (menu 4) dahulu. Tiada apa ditulis."
@@ -135,6 +184,7 @@ if [ -z "$XDIR" ] && [ $REROOT = 0 ]; then
   - menulis jadual partition baru (xnusys) ke phone
   - MEMADAM SEMUA DATA (fastboot -w): aplikasi, akaun, tetapan, storan dalaman
   - Android bermula semula seperti baru; kau perlu hidupkan USB debugging dan beri root kepada Shell sekali lagi
+  - selepas reset, phone mungkin minta akaun Google / Mi yang ada sekarang: pastikan kau tahu kata laluannya
 Jadual lama: $BK/partitions/gpt_head.img, gpt_tail.img (menu 16 memulihkannya)" ||
 		{ echo "Dibatalkan. Tiada apa ditulis." >&2; exit 1; }
 
@@ -170,25 +220,7 @@ Jadual lama: $BK/partitions/gpt_head.img, gpt_tail.img (menu 16 memulihkannya)" 
 	state_set carved "$IB"
 	ok "jadual partition baru ditulis dan disahkan"
 
-	info "memadam data (fastboot -w)"
-	to_fastboot || die "jadual baru sudah ditulis tetapi data belum dipadam. Bawa phone ke FASTBOOT dan jalankan menu 15 lagi."
-	if ! fb -w; then
-		warn "fastboot -w gagal: cuba erase"
-		fb erase userdata || die "data tidak dapat dipadam. Phone dalam FASTBOOT: jalankan menu 15 lagi, atau boot recovery > Wipe data."
-		fb erase metadata > /dev/null 2>&1 || true
-	fi
-	state_set wiped "$(date '+%F %T')"
-	fb reboot > /dev/null 2>&1 || true
-	cat >&2 <<EOF
-
-Android sedang bermula SEPERTI BARU (boot pertama boleh ambil 5-10 minit). Pada phone:
-  1. Lengkapkan persediaan awal (bahasa, WiFi, akaun: boleh langkau).
-  2. Settings > About phone > ketik "MIUI version"/"Build number" 7 kali.
-  3. Developer options > USB debugging: ON. Sambung USB, tekan "Allow" (tanda "Always allow").
-  Jika phone masuk recovery dengan mesej "can't load Android system": pilih Wipe data / Factory reset.
-Skrip ini menunggu (sehingga $((SETUP_WAIT / 60)) minit)...
-EOF
-	wait_booted "$SETUP_WAIT" || die "phone tidak kembali dengan USB debugging dalam $((SETUP_WAIT / 60)) minit. Bila sedia: menu 15 lagi (ia bersambung dari sini)."
+	wipe_and_wait
 	REROOT=1
 fi
 if [ $REROOT = 1 ]; then

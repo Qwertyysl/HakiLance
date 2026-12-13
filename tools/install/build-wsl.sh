@@ -64,7 +64,8 @@ wanted() { # step -> 0 if it is to run now
 	case ",$STEPS," in *",$1,"*) return 0 ;; esac
 	[ ! -f "$WORK/.done-$1" ]
 }
-done_step() { date '+%F %T' > "$WORK/.done-$1"; }
+done_step() { { date '+%F %T'; [ -z "${2:-}" ] || echo "$2"; } > "$WORK/.done-$1"; } # step [what it was built with]
+stamp_key() { sed -n 2p "$WORK/.done-$1" 2>/dev/null; }
 need_free_gb() { # GB folder
 	local free
 	free=$(df -Pk "$2" | awk 'NR == 2 { print int($4 / 1048576) }')
@@ -150,7 +151,9 @@ if wanted ios; then
 	done_step ios
 fi
 SYSIMG=$PORT/userland/system.apfs ROOTIMG=$PORT/userland/root.apfs
-if wanted userland || { active userland && { [ ! -s "$SYSIMG" ] || [ ! -s "$ROOTIMG" ]; }; }; then
+# built again when --gpu changed since the last build (the loader and out below always run: boot, --secs, firmware)
+ULKEY="gpu=$GPU"
+if wanted userland || { active userland && { [ ! -s "$SYSIMG" ] || [ ! -s "$ROOTIMG" ] || [ "$(stamp_key userland)" != "$ULKEY" ]; }; }; then
 	say "7/9 imej sistem iOS (system.apfs ~2.5 GB) dan root.apfs"
 	need_free_gb 6 "$WORK"
 	[ -x xnu-deps/host/bin/ld64 ] || die "xnu-deps/host/bin/ld64 tiada (langkah src tidak lengkap): --steps src"
@@ -158,7 +161,7 @@ if wanted userland || { active userland && { [ ! -s "$SYSIMG" ] || [ ! -s "$ROOT
 	if [ $GPU = 1 ]; then DRIVERS=softpipe,panfrost GL=1 METAL=1 RC=rc.launchd.metal userland/build.sh; else userland/build.sh; fi
 	{ [ -s "$SYSIMG" ] && [ -s "$ROOTIMG" ]; } || die "imej tidak terbina: lihat output di atas"
 	[ "$(dd if="$SYSIMG" bs=1 skip=32 count=4 2>/dev/null)" = NXSB ] || die "system.apfs bukan bekas APFS (tiada NXSB)"
-	done_step userland
+	done_step userland "$ULKEY"
 fi
 
 if ! active loader; then say "selesai (--only $ONLY)"; exit 0; fi
