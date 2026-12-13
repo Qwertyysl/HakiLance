@@ -72,7 +72,12 @@ while true; do
    9) Selepas larian              (tunggu phone kembali, kumpul log, banding)
   10) Kumpul log sekarang         (collect)
   11) Sejarah larian
- Panduan: docs/  (SETUP, PHONE, BACKUP, DOCTOR, DIAG)
+ Pasang HakiOS (automatik, panduan: docs/INSTALL.md)
+  13) Semak & sediakan            (baca sahaja: root, boot, ramoops, backup, jadual partition)
+  14) Bina HakiOS                 (di komputer ini, dalam WSL; lama, ~25 GB)
+  15) Pasang HakiOS               (MEMADAM DATA phone selepas kau taip PADAM; backup dahulu)
+  16) Buang HakiOS                (kembali ke Android biasa)
+ Panduan: docs/  (SETUP, PHONE, BACKUP, INSTALL, DOCTOR, DIAG)
    0) Keluar
 EOF
 	c=$(ask "Pilihan: ") || { echo; exit 0; }
@@ -125,6 +130,20 @@ EOF
 		f=$(ask "Fail ROM / boot.img yang sama dengan ROM phone (Enter = cari sendiri): ")
 		if [ -n "$f" ]; then run root/root.sh --boot "$f"; else run root/root.sh; fi
 		;;
+	13) run install/check.sh ;;
+	14)
+		echo
+		echo "Binaan: Ubuntu dalam WSL dipasang jika perlu, kemudian kernel XNU, iOS 16.5 (7.4 GB dari Apple) dan loader."
+		echo "Perlu ~25 GB ruang dan beberapa jam pada kali pertama."
+		g=$(ask "Dengan GPU (Mesa/Metal; lebih lama, Settings perlukan ini)? [y/N] ")
+		s=$(ask "Berapa saat iOS berjalan setiap kali phone dihidupkan sebelum kembali ke Android? (Enter = 120) ")
+		args=()
+		case $g in y | Y | ya | YA) args+=(--gpu) ;; esac
+		case $s in '') ;; *[!0-9]*) warn "bukan nombor: $s (guna 120)" ;; *) args+=(--secs "$s") ;; esac
+		run install/build.sh "${args[@]}"
+		;;
+	15) run install/install.sh ;;
+	16) run install/uninstall.sh ;;
 	0 | q | Q) exit 0 ;;
 	'') ;;
 	*) echo "Pilihan tidak dikenali: $c" ;;

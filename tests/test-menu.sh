@@ -14,7 +14,7 @@ check() {
 M="$ROOT/tools/menu.sh"
 
 printf '0\n' | bash "$M" > "$T/m0.log" 2>&1
-check "menu shows every section" bash -c "grep -q 'Backup penuh' '$T/m0.log' && grep -q 'Selepas larian' '$T/m0.log' && grep -q 'Doktor' '$T/m0.log' && grep -q 'Root automatik' '$T/m0.log'"
+check "menu shows every section" bash -c "grep -q 'Backup penuh' '$T/m0.log' && grep -q 'Selepas larian' '$T/m0.log' && grep -q 'Doktor' '$T/m0.log' && grep -q 'Root automatik' '$T/m0.log' && grep -q 'Pasang HakiOS' '$T/m0.log' && grep -q 'Buang HakiOS' '$T/m0.log'"
 check "menu ends at the end of input" bash -c "printf '' | timeout 10 bash '$M' >/dev/null 2>&1"
 printf '8\nno-imei\n\n0\n' | bash "$M" > "$T/m8.log" 2>&1
 check "symptom guide through the menu" grep -q 'nvdata/nvram' "$T/m8.log"
@@ -32,6 +32,7 @@ if git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
 	check "zip: scripts with LF" bash -c "[ \$(tr -cd '\\r' < '$T/ex/HakiLance/tools/menu.sh' | wc -c) = 0 ]"
 	check "zip: VERSION" test -s "$T/ex/HakiLance/VERSION"
 	check "zip: the root tool" bash -c "[ -f '$T/ex/HakiLance/tools/root/root.sh' ] && [ -f '$T/ex/HakiLance/docs/ROOT.md' ]"
+	check "zip: the HakiOS installer" bash -c "[ -f '$T/ex/HakiLance/tools/install/install.sh' ] && [ -f '$T/ex/HakiLance/tools/install/wsl-setup.ps1' ] && [ -f '$T/ex/HakiLance/docs/INSTALL.md' ]"
 	check "zip: no tests, no CI, no validate.py" bash -c "[ ! -e '$T/ex/HakiLance/tests' ] && [ ! -e '$T/ex/HakiLance/.github' ] && [ ! -e '$T/ex/HakiLance/tools/validate.py' ]"
 	printf '8\nbootloop\n\n0\n' | bash "$T/ex/HakiLance/tools/menu.sh" > "$T/mzip.log" 2>&1
 	check "menu runs from the extracted zip" grep -q 'Paksa ke FASTBOOT' "$T/mzip.log"

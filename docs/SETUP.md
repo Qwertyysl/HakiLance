@@ -27,7 +27,7 @@ Tiada pakej Python tambahan (`pip`) diperlukan: semua alat guna Python standard 
      dipasang dengan winget (selepas kau jawab `Y`), adb/fastboot dan Google USB Driver dimuat turun ke `deps\`.
    - Kemudian menu HakiLance dibuka. Pilih **1) Persediaan komputer** sekali (semakan penuh + Magisk), kemudian
      **2) Periksa phone**. Jika ia kata tiada root: **12) Root automatik** ([ROOT.md](ROOT.md)). Kemudian ikut
-     [BACKUP.md](BACKUP.md).
+     [BACKUP.md](BACKUP.md), dan akhirnya pasang HakiOS dengan menu 13-15 ([INSTALL.md](INSTALL.md)).
    - Windows SmartScreen mungkin bertanya tentang fail `.bat` dari internet: *More info → Run anyway*.
 4. Versi baru: muat turun zip baru, extract ke folder yang sama (tulis ganti). Folder `backup\`, `diag\` dan `deps\`
    kau tidak disentuh (tiada dalam zip).

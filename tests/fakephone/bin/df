@@ -1,0 +1,3 @@
+#!/bin/sh
+# /data with ${FAKE_DATA_FREE_KB:-40000000} KiB free
+printf 'Filesystem 1K-blocks Used Available Use%% Mounted on\n/dev/block/dm-6 50000000 1000000 %s 2%% /data\n' "${FAKE_DATA_FREE_KB:-40000000}"

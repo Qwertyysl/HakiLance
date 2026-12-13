@@ -37,8 +37,11 @@ unroot) rm -f "$FAKE_PHONE/adbroot"; echo "restarting adbd as non root" ;;
 install)
 	[ "${1:-}" = -r ] && shift
 	if [ -n "${FAKE_INSTALL_FAIL:-}" ]; then echo "Failure [INSTALL_FAILED_TEST]"; else cp "$1" "$FAKE_PHONE/installed.apk"; echo "Success"; fi
+	# FAKE_GRANT_ON_INSTALL: the user opens the app and grants Shell root at once
+	[ -z "${FAKE_GRANT_ON_INSTALL:-}" ] || rm -f "$FAKE_PHONE/noroot"
 	;;
 push) cp "$1" "$2"; echo "$1: 1 file pushed." ;;
+pull) cp -R "$1" "$2"; echo "$1: pulled." ;;
 shell) PATH="$BIN:$PATH" sh -c "$*" | sed 's/$/\r/' ;; # adb with a pty ends lines with CR
 exec-out)
 	# FAKE_CORRUPT=<device name>: one transfer of it is damaged (while $FAKE_PHONE/corrupt-once exists), or every

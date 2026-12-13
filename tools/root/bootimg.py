@@ -4,6 +4,8 @@
     bootimg.py check IMG                    facts about an Android boot image, as key=value lines
     bootimg.py extract SRC OUT              the boot image inside SRC, written to OUT
     bootimg.py magisk-files APK ABI OUTDIR  the files Magisk's boot_patch.sh needs, from the Magisk APK
+    bootimg.py chain-check IMG              can the HakiOS loader be packed into IMG? (the port's chainboot.py:
+                                            header version 2, an arm64 Image kernel, raw or gzip)
 
 check prints magic=ok|bad, header=N, kernel=raw|gzip|lz4|unknown and banner=<the kernel's "Linux version ..." line,
 or empty when it cannot be read>. Exit 0 when the file is an Android boot image (starts with ANDROID!), 1 otherwise.
@@ -17,6 +19,7 @@ them between versions), takes each binary from lib/<ABI>/lib<name>.so (or the 32
 busybox to run the script with. Exit 1, naming what is missing, when the APK does not have them.
 """
 import bz2
+import gzip
 import hashlib
 import io
 import lzma
@@ -345,6 +348,32 @@ def cmd_magisk_files(apk, abi, outdir):
     return 0
 
 
+def cmd_chain_check(path):
+    with open(path, "rb") as f:
+        d = f.read(LIMIT)
+    if d[:8] != b"ANDROID!":
+        die("bukan imej boot Android")
+    ksize = struct.unpack_from("<I", d, 8)[0]
+    hver = struct.unpack_from("<I", d, 40)[0]
+    page = struct.unpack_from("<I", d, 36)[0]
+    if hver != 2:
+        die("header boot versi %d: loader port memerlukan versi 2" % hver)
+    if page not in (2048, 4096, 8192, 16384) or page + ksize > len(d):
+        die("header boot tidak sah")
+    kernel = d[page:page + ksize]
+    if kernel[:2] == b"\x1f\x8b":
+        try:
+            kernel = gzip.decompress(kernel)
+        except (OSError, EOFError) as e:
+            die("kernel gzip tidak dapat dibuka seperti chainboot.py membukanya: %s" % e)
+    elif kernel[:4] in LZ4:
+        die("kernel lz4: chainboot.py port hanya menerima Image mentah atau gzip")
+    if kernel[0x38:0x3c] != b"ARM\x64":
+        die("kernel bukan Image arm64 (tiada 'ARM\\x64' di 0x38)")
+    print("ok header=2 page=%d kernel=%d" % (page, len(kernel)))
+    return 0
+
+
 def main(argv):
     if len(argv) == 2 and argv[0] == "check":
         return cmd_check(argv[1])
@@ -353,6 +382,8 @@ def main(argv):
             return cmd_extract(argv[1], argv[2])
         except (ValueError, OSError, zipfile.BadZipFile, lzma.LZMAError, EOFError) as e:
             die(str(e))
+    if len(argv) == 2 and argv[0] == "chain-check":
+        return cmd_chain_check(argv[1])
     if len(argv) == 4 and argv[0] == "magisk-files":
         return cmd_magisk_files(argv[1], argv[2], argv[3])
     print(__doc__, file=sys.stderr)

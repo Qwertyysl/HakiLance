@@ -1,0 +1,9 @@
+#!/bin/sh
+# $FAKE_PHONE/dd-drop-once: the next write to the eMMC is lost (to test the read-back after writing the GPT)
+real=$(PATH=${PATH#*:} command -v dd)
+if [ -f "${FAKE_PHONE:-/nonexistent}/dd-drop-once" ]; then
+	for a in "$@"; do
+		case $a in of=*/mmcblk0) rm -f "$FAKE_PHONE/dd-drop-once"; exit 0 ;; esac
+	done
+fi
+exec "$real" "$@"

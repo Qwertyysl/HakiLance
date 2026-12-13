@@ -4,10 +4,11 @@ Projek untuk menjalankan kernel XNU Apple (open source) dan user space iOS 16.5,
 Apple kau sendiri**, atas Xiaomi Redmi 9 (`lancelot`, MediaTek Helio G80 / MT6768, Mali-G52). Asasnya ialah kerja
 MediaTek projek [HakiOS](https://github.com/oosexgang/hakios-xnu-kernel) (branch `mtk`, port Infinix Hot 20 X6826B).
 
-> **Status (Disember 2026):** belum ada kod port dalam repo ini. Yang ada sekarang ialah **alat keselamatan dan
-> diagnosis**: backup penuh yang disahkan, pemulihan berkawal, doktor, dan pengumpul/penganalisis log. Ini disiapkan
-> dahulu kerana port MediaTek **menulis ke phone** (`boot`, dan partition `xnusys` dipotong dari `userdata`).
-> Pelan: [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Status (Disember 2026):** repo ini tidak menyalin kod port. Ia mengandungi **alat**: backup penuh yang disahkan,
+> pemulihan berkawal, doktor, root automatik, pengumpul/penganalisis log, dan **pemasang HakiOS automatik** (menu
+> 13-16) yang membina port lancelot ([RichkovGit/hakios-lancelot](https://github.com/RichkovGit/hakios-lancelot),
+> commit dikunci) dalam WSL pada komputer kau dan memasangnya. Pemasang ini belum dicuba pada phone sebenar:
+> [docs/INSTALL.md](docs/INSTALL.md), "Had yang jujur". Pelan: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Cara paling mudah (Windows)
 
@@ -26,7 +27,9 @@ Panduan: [docs/SETUP.md](docs/SETUP.md).
 1. [docs/BACKUP.md](docs/BACKUP.md): langkah demi langkah, dari unlock bootloader hingga backup disahkan di dua tempat.
 2. `tools/diag/preflight.sh`: mesti tiada FAIL.
 3. Bila ada masalah: `tools/doctor/doctor.sh` ([docs/DOCTOR.md](docs/DOCTOR.md)).
-4. Setiap larian: `tools/diag/after-run.sh --note "..."` menunggu phone kembali, mengumpul log, menganalisis dan
+4. Pasang HakiOS: menu 13 (semak), 14 (bina dalam WSL), 15 (pasang; memadam data selepas `PADAM`), 16 (buang).
+   Panduan: [docs/INSTALL.md](docs/INSTALL.md).
+5. Setiap larian: `tools/diag/after-run.sh --note "..."` menunggu phone kembali, mengumpul log, menganalisis dan
    membandingkan dengan larian sebelumnya ([docs/DIAG.md](docs/DIAG.md)).
 
 ## Alat
@@ -40,6 +43,10 @@ Panduan: [docs/SETUP.md](docs/SETUP.md).
 | `tools/backup/restore.sh` | **Ya, satu partition** | Selepas memeriksa imej, phone yang sama, saiz, mount; menyimpan keadaan semasa dahulu; anda taip nama partition |
 | `tools/doctor/doctor.sh` | Hanya selepas `YA` | Kenal pasti keadaan phone (Android/recovery/FASTBOOT/download/tiada), banding dengan backup, tawar rawatan |
 | `tools/root/root.sh` | **Ya, boot sahaja**, selepas `YA` | Root automatik: boot asal disimpan, di-patch dengan Magisk pada phone, di-flash, `su` disahkan |
+| `tools/install/check.sh` | Tidak | Menu 13: root, boot, ramoops = loader, backup, ujian kering jadual partition, firmware sentuh |
+| `tools/install/build.sh` | Tidak | Menu 14: WSL + Ubuntu dipasang jika perlu, port dibina di dalamnya (`build-wsl.sh`), hasil ke `build/out/` |
+| `tools/install/install.sh` | **Ya: GPT, data dipadam, xnusys, boot**, selepas `PADAM` dan `YA` | Menu 15: setiap langkah dibaca semula dan disahkan; bersambung jika terhenti |
+| `tools/install/uninstall.sh` | **Ya: boot (dan GPT)**, selepas `YA` | Menu 16: kembali ke boot Magisk, jadual partition asal dari backup |
 | `tools/diag/phone-check.sh` | Tidak | ROM/firmware/root/recovery/pstore phone sekarang, dan apa maksudnya |
 | `tools/diag/preflight.sh` | Tidak | Kesediaan komputer, phone dan backup |
 | `tools/diag/after-run.sh` | Tidak | Selepas setiap larian: tunggu, kumpul, analisis, banding dengan larian lepas, sejarah |

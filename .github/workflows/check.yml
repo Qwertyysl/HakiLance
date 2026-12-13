@@ -29,7 +29,7 @@ jobs:
       - name: shellcheck
         run: shellcheck tools/*.sh tools/*/*.sh tests/*.sh tests/fakephone/adb tests/fakephone/fastboot tests/fakephone/bin/*
       - name: Python compiles
-        run: python3 -m py_compile tools/*.py tools/diag/*.py tools/root/*.py tests/*.py
+        run: python3 -m py_compile tools/*.py tools/diag/*.py tools/root/*.py tools/install/*.py tests/*.py
       - name: analyze.py and redact.py
         run: python3 -m unittest -v tests/test_diag.py
       - name: backup, verify, restore (fake phone)
@@ -44,6 +44,8 @@ jobs:
         run: bash tests/test-menu.sh
       - name: root (fake phone, fake Magisk)
         run: bash tests/test-root.sh
+      - name: HakiOS install, check, uninstall (fake phone, synthetic partition table)
+        run: bash tests/test-install.sh
       - name: Build the tools zip
         id: zip
         run: echo "path=$(bash tools/package.sh dist | tail -n 1)" >> "$GITHUB_OUTPUT"
@@ -56,6 +58,8 @@ jobs:
         run: |
           $e = $null; $t = $null
           [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD/tools/setup/setup.ps1", [ref]$t, [ref]$e)
+          if ($e) { $e | ForEach-Object { $_.ToString() }; exit 1 }
+          [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD/tools/install/wsl-setup.ps1", [ref]$t, [ref]$e)
           if ($e) { $e | ForEach-Object { $_.ToString() }; exit 1 }
           & ./tools/setup/setup.ps1 -Check
           if ($LASTEXITCODE -gt 1) { exit 1 }

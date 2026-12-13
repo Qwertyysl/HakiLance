@@ -26,6 +26,17 @@ flash)
 	if [ "$1" = boot ] && grep -q MAGISKPATCHED "$2"; then rm -f "$FAKE_PHONE/noroot"; fi
 	echo "Writing '$1' OKAY" >&2
 	;;
-reboot) touch "$FAKE_PHONE/rebooted"; [ ! -f "$FAKE_PHONE/state" ] || echo device > "$FAKE_PHONE/state" ;;
+# a wipe: Android starts as new, Magisk (still in boot) has not granted Shell root yet
+-w | erase)
+	[ -z "${FAKE_WIPE_FAIL:-}" ] || { echo "FAILED (remote: 'wipe test')" >&2; exit 1; }
+	echo "wipe ${1:-all}" >> "$FAKE_PHONE/flashed"
+	touch "$FAKE_PHONE/noroot"
+	;;
+# $FAKE_PHONE/on-reboot: what the phone's kernel does at boot (reads the partition table again)
+reboot)
+	touch "$FAKE_PHONE/rebooted"
+	[ ! -f "$FAKE_PHONE/state" ] || echo device > "$FAKE_PHONE/state"
+	[ ! -f "$FAKE_PHONE/on-reboot" ] || bash "$FAKE_PHONE/on-reboot"
+	;;
 *) echo "fake fastboot: $cmd not faked" >&2; exit 1 ;;
 esac
