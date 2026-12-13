@@ -5,6 +5,8 @@
 [ ! -f "${FAKE_PHONE:-/nonexistent}/nomagisk" ] || { echo "su: not found" >&2; exit 127; }
 if [ -f "${FAKE_PHONE:-/nonexistent}/noroot" ]; then
 	echo request >> "$FAKE_PHONE/su-requests"
+	# $FAKE_PHONE/slow-reject: Magisk asks, nobody answers, it says no after its timeout
+	[ ! -f "$FAKE_PHONE/slow-reject" ] || sleep 4
 	# the request dialog is the Magisk app's: without the app, nothing to tap
 	if [ -f "$FAKE_PHONE/grant-on-request" ] && [ -f "$FAKE_PHONE/installed.apk" ]; then rm -f "$FAKE_PHONE/noroot"; else echo "Permission denied" >&2; exit 1; fi
 fi

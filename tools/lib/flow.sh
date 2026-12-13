@@ -132,21 +132,57 @@ Jika tiada dialog muncul selepas 2-3 cubaan, dalam aplikasi Magisk:
   - MIUI: Settings > Apps > Manage apps > Magisk > Other permissions > "Display pop-up windows while running in
     the background" = Allow.
 MSG
+	# How fast su says no tells why. At once: Magisk itself refused without asking (a saved "deny" for Shell, or its
+	# settings). After ~10 s: Magisk asked, but the dialog never showed (MIUI) or nobody tapped it.
+	local t0 dt quick=0 slow=0 told_quick=0 told_slow=0 wait=$((FL_POLL * 3))
 	while [ "$left" -gt 0 ]; do
 		if [ "$(adb_state)" = device ]; then
 			n=$((n + 1))
 			info "meminta root (cubaan $n): lihat skrin phone"
+			t0=$(date +%s)
 			# blocks while Magisk's dialog is up (it answers on its own after ~10 s)
 			out=$(hk_sh "$su -c 'id -u'" 2>/dev/null | tr -d '\r' | tail -n 1)
+			dt=$(($(date +%s) - t0))
 			if [ "$out" = 0 ]; then
 				# shellcheck disable=SC2034  # common.sh's
 				HK_SU=$su HK_ROOT_MODE="su ($su)"
 				ok "root: $HK_ROOT_MODE"
 				return 0
 			fi
+			if [ "$dt" -le 3 ]; then quick=$((quick + 1)); else slow=$((slow + 1)); fi
+			if [ $quick -ge 2 ] && [ $told_quick = 0 ]; then
+				told_quick=1 wait=$((FL_POLL * 5))
+				cat >&2 <<'MSG'
+
+[!] su DITOLAK SERTA-MERTA, tanpa dialog: Magisk sendiri yang menolak, bukan MIUI (dalam Magisk > Log ia tertulis
+    "rejected"/"denied"). Dalam aplikasi Magisk, buat SATU daripada ini, mengikut urutan:
+      1. Tab Superuser (ikon perisai di bawah): cari "Shell" (atau "[SharedUID] Shell"). Jika ada dan suisnya
+         OFF, HIDUPKAN. Ketik namanya dan pilih "Forever" jika ditanya. Tiada dialog diperlukan selepas itu.
+      2. Tiada "Shell" dalam senarai: ikon gear (Settings), turun ke bahagian Superuser:
+           - Superuser access       = Apps and ADB   (bukan "Apps only" / "Disabled")
+           - Automatic response     = Prompt         (bukan "Deny")
+           - Superuser notification = Toast
+      3. Masih ditolak: dalam tab Log > Superuser, padam log, kemudian ulang menu 12.
+    Skrip ini terus meminta setiap ~15 saat: sebaik tetapan betul, root diterima sendiri.
+MSG
+			fi
+			if [ $slow -ge 2 ] && [ $told_slow = 0 ]; then
+				told_slow=1
+				cat >&2 <<'MSG'
+
+[!] Magisk menunggu jawapan (dialog sepatutnya terbuka) tetapi tiada GRANT. Jika dialog tidak kelihatan:
+      - MIUI: Settings > Apps > Manage apps > Magisk > Other permissions: "Display pop-up windows while running
+        in the background" dan "Display pop-up windows" = Allow. Juga Autostart = ON, Battery saver = No
+        restrictions.
+      - Developer options: hidupkan "USB debugging (Security settings)" (MIUI perlukannya supaya komputer boleh
+        menukar kebenaran itu), kemudian ulang menu 12.
+      - Biarkan skrin phone hidup dan tidak berkunci semasa skrip ini meminta.
+MSG
+				hk_sh 'appops set com.topjohnwu.magisk SYSTEM_ALERT_WINDOW allow; appops set com.topjohnwu.magisk 10021 allow' > /dev/null 2>&1 || true
+			fi
 		fi
-		sleep $((FL_POLL * 3))
-		left=$((left - FL_POLL * 3))
+		sleep "$wait"
+		left=$((left - wait))
 	done
 	return 1
 }

@@ -80,3 +80,16 @@ Jika dialog masih tidak muncul, dalam aplikasi Magisk:
 - **Settings > Superuser**: *Superuser access* = **Apps and ADB**, *Automatic response* = **Prompt**.
 - MIUI: Settings > Apps > Manage apps > Magisk > Other permissions > *Display pop-up windows while running in the
   background* = **Allow**.
+
+### Magisk > Log menunjukkan "rejected", tetapi tiada dialog atau toast
+
+Ini bermakna **Magisk sendiri menolak tanpa bertanya**, bukan MIUI yang menyembunyikan dialog. Menu 12 mengesan
+kes ini (su ditolak serta-merta) dan menunjukkan langkah yang sama:
+
+1. Tab **Superuser**: jika **Shell** ada dan suisnya OFF, hidupkan. Tiada dialog diperlukan selepas itu.
+2. Jika Shell tiada dalam senarai: **Settings > Superuser**. *Superuser access* = **Apps and ADB** (pilihan "Apps
+   only" menolak adb tanpa bertanya), *Automatic response* = **Prompt** (pilihan "Deny" menolak tanpa bertanya),
+   dan *Superuser notification* = **Toast**.
+
+Jika su ditolak selepas kira-kira 10 saat, dialog cuba dibuka tetapi tidak kelihatan. Itu ialah sekatan pop-up
+MIUI (lihat langkah MIUI di atas, dan hidupkan *USB debugging (Security settings)* dalam Developer options).
