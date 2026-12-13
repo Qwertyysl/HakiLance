@@ -9,6 +9,13 @@ MediaTek projek [HakiOS](https://github.com/oosexgang/hakios-xnu-kernel) (branch
 > dahulu kerana port MediaTek **menulis ke phone** (`boot`, dan partition `xnusys` dipotong dari `userdata`).
 > Pelan: [docs/ROADMAP.md](docs/ROADMAP.md).
 
+## Cara paling mudah (Windows)
+
+Muat turun **`HakiLance-tools-<versi>.zip`** dari [Releases](https://github.com/Qwertyysl/HakiLance/releases),
+extract ke `C:\HakiLance`, **double-click `HakiLance.bat`**. Ia memasang apa yang perlu (sekali sahaja) dan membuka
+menu dengan semua alat: persediaan, periksa phone, backup, doktor, larian dan log. Tiada git diperlukan.
+Panduan: [docs/SETUP.md](docs/SETUP.md).
+
 ## Mula di sini (Windows: dalam Git Bash)
 
 0. [docs/SETUP.md](docs/SETUP.md): `tools\setup\setup.ps1` (PowerShell) kemudian `tools/setup/setup.sh` memasang dan
@@ -25,6 +32,7 @@ MediaTek projek [HakiOS](https://github.com/oosexgang/hakios-xnu-kernel) (branch
 
 | Alat | Tulis ke phone? | Apa |
 | --- | --- | --- |
+| `HakiLance.bat`, `tools/menu.sh` | Ikut alat dipilih | Menu semua alat (double-click di Windows) |
 | `tools/setup/setup.ps1`, `setup.sh` | Tidak | Semak dan pasang keperluan komputer; muat turun ke `deps/` |
 | `tools/backup/backup.sh` | Tidak | Setiap partition bernama, kawasan preloader (`emmc_boot0/1`) dan kedua-dua salinan GPT; setiap imej dibandingkan dengan SHA-256 yang dikira phone; partition yang berubah semasa dibaca dikesan (LIVE) |
 | `tools/backup/verify.sh` | Tidak | Sahkan folder backup (atau salinannya) tanpa phone |

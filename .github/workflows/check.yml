@@ -4,6 +4,8 @@ name: check
 
 on:
   push:
+    branches: ['**']
+    tags: ['v*']
   pull_request:
 
 permissions:
@@ -15,6 +17,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # tools/package.sh names the zip after the tag (git describe)
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -23,7 +27,7 @@ jobs:
       - name: Package consistent, no vendor/Apple/backup files committed
         run: python3 tools/validate.py
       - name: shellcheck
-        run: shellcheck tools/*/*.sh tests/*.sh tests/fakephone/adb tests/fakephone/fastboot tests/fakephone/bin/*
+        run: shellcheck tools/*.sh tools/*/*.sh tests/*.sh tests/fakephone/adb tests/fakephone/fastboot tests/fakephone/bin/*
       - name: Python compiles
         run: python3 -m py_compile tools/*.py tools/diag/*.py tests/*.py
       - name: analyze.py and redact.py
@@ -36,6 +40,15 @@ jobs:
         run: bash tests/test-doctor.sh
       - name: setup.sh (local stand-ins for the downloads)
         run: bash tests/test-setup.sh
+      - name: menu and the tools zip
+        run: bash tests/test-menu.sh
+      - name: Build the tools zip
+        id: zip
+        run: echo "path=$(bash tools/package.sh dist | tail -n 1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HakiLance-tools
+          path: ${{ steps.zip.outputs.path }}
       - name: setup.ps1 parses and its check runs
         shell: pwsh
         run: |
@@ -45,6 +58,24 @@ jobs:
           & ./tools/setup/setup.ps1 -Check
           if ($LASTEXITCODE -gt 1) { exit 1 }
           exit 0
+  release:
+    # a v* tag: the zip becomes a GitHub release, downloadable without an account
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [check, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Build the tools zip and publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          zip=$(bash tools/package.sh dist | tail -n 1)
+          gh release create "$GITHUB_REF_NAME" "$zip" --title "HakiLance $GITHUB_REF_NAME" \
+            --notes "Muat turun $(basename "$zip"), extract, double-click HakiLance.bat. Panduan: docs/SETUP.md."
   windows:
     # the same bash tools in Git Bash on a real Windows machine (python.org Python, adb.exe paths)
     runs-on: windows-2025
@@ -69,3 +100,9 @@ jobs:
           exit 0
       - name: setup.sh downloads the real platform-tools
         run: tools/setup/setup.sh --yes && test -f deps/platform-tools/adb.exe && deps/platform-tools/adb.exe version
+      - name: HakiLance.bat finds Git Bash and opens the menu
+        shell: cmd
+        run: |
+          echo 0| HakiLance.bat > bat.log 2>&1
+          type bat.log
+          findstr /C:"Backup penuh" bat.log

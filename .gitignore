@@ -25,3 +25,6 @@ identity.bin
 /build/
 *.payload
 __pycache__/
+
+# tools/package.sh output
+/dist/

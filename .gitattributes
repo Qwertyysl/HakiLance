@@ -2,3 +2,5 @@
 * text=auto eol=lf
 *.img binary
 *.dtb binary
+# ... except what Windows' own cmd.exe reads
+*.bat text eol=crlf

@@ -16,12 +16,27 @@ kau jawab `Y` (kecuali dengan `-Yes`/`--yes`), dan semua yang dimuat turun masuk
 
 Tiada pakej Python tambahan (`pip`) diperlukan: semua alat guna Python standard sahaja.
 
-## Windows
+## Windows: cara paling mudah (HakiLance-tools.zip)
 
-1. **Dapatkan repo.** Di https://github.com/Qwertyysl/HakiLance: *Code → Download ZIP*. Folder dalam ZIP bernama
-   `HakiLance-main`: tukar namanya. Extract ke folder pendek tanpa ruang, contoh
-   `C:\HakiLance` (bukan dalam OneDrive). Kemudian, jika mahu kemas kini mudah, `git clone` boleh
-   menggantikannya selepas Git dipasang.
+1. Muat turun **`HakiLance-tools-<versi>.zip`** dari https://github.com/Qwertyysl/HakiLance/releases (versi terbaru).
+   Tidak perlu git atau akaun GitHub.
+2. Extract ke folder pendek tanpa ruang, contoh `C:\HakiLance` (bukan dalam OneDrive, bukan Desktop yang
+   disegerakkan). Kandungannya: `HakiLance.bat`, `tools\`, `docs\`.
+3. **Double-click `HakiLance.bat`.**
+   - Kali pertama, jika Git Bash belum ada, ia menjalankan `tools\setup\setup.ps1` dahulu: Git for Windows dan Python
+     dipasang dengan winget (selepas kau jawab `Y`), adb/fastboot dan Google USB Driver dimuat turun ke `deps\`.
+   - Kemudian menu HakiLance dibuka. Pilih **1) Persediaan komputer** sekali (semakan penuh + Magisk), kemudian
+     **2) Periksa phone**, dan ikut [BACKUP.md](BACKUP.md).
+   - Windows SmartScreen mungkin bertanya tentang fail `.bat` dari internet: *More info → Run anyway*.
+4. Versi baru: muat turun zip baru, extract ke folder yang sama (tulis ganti). Folder `backup\`, `diag\` dan `deps\`
+   kau tidak disentuh (tiada dalam zip).
+
+Semua pilihan menu menjalankan alat yang sama seperti di bawah; dokumen lain menulis nama alat (contoh
+`tools/diag/phone-check.sh`) dan nombor menunya sama-sama boleh digunakan.
+
+## Windows: dari repo git (untuk pembangun)
+
+1. `git clone https://github.com/Qwertyysl/HakiLance.git C:\HakiLance` (atau *Code → Download ZIP*).
 2. **PowerShell** (klik kanan Start → *Terminal* atau *Windows PowerShell*):
    ```powershell
    cd C:\HakiLance
