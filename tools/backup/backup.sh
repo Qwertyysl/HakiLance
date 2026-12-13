@@ -108,6 +108,15 @@ wanted() { # name -> 0 if it is to be read
 	return 0
 }
 
+# The devices of what is skipped by default (userdata, super, cache): another name for the same device (an alias in
+# by-name, read before "userdata" because it sorts first) is skipped with it. And no single image over 16 GiB unless
+# asked for: on this phone only userdata is that large, whatever it is called.
+skip_devs=" "
+while IFS='|' read -r kind a b _; do
+	[ "$kind" = P ] || continue
+	case " $SKIP_DEFAULT " in *" $a "*) wanted "$a" || skip_devs="$skip_devs$b " ;; esac
+done <<< "$enum"
+HUGE=$((16 << 30))
 emmc_size=""
 while IFS='|' read -r kind a b c; do
 	case $kind in
@@ -122,6 +131,16 @@ while IFS='|' read -r kind a b c; do
 		case $b in "${EMMC}boot0" | "${EMMC}boot1") continue ;; esac # read below as emmc_boot0/1
 		if ! wanted "$a"; then
 			skipped+=("$a ($(human "$c"))")
+			continue
+		fi
+		case $skip_devs in
+		*" $b "*)
+			skipped+=("$a ($(human "$c"), nama lain untuk partition yang dilangkau)")
+			continue
+			;;
+		esac
+		if [ "$c" -gt $HUGE ] && [ "$a" != super ] && [ $WITH_USERDATA = 0 ] && [ -z "$ONLY" ]; then
+			skipped+=("$a ($(human "$c"), terlalu besar: data pengguna; --with-userdata atau --only $a)")
 			continue
 		fi
 		seen_src="$seen_src$b "

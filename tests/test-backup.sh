@@ -36,6 +36,9 @@ for n in nvram nvdata nvcfg persist proinfo protect1 protect2 seccfg lk boot vbm
 done
 ln -s "$dev/mmcblk0p10" "$dev/by-name/boot_alias"   # an alias: read once
 ln -s "$dev/mmcblk0boot0" "$dev/by-name/preloader"  # read as emmc_boot0, not twice
+ln -s "$dev/mmcblk0p16" "$dev/by-name/apdata"       # another name for userdata, sorted before it: skipped too
+truncate -s $((17 << 30)) "$dev/mmcblk0p40"          # sparse: 17 GiB of user data under a name never seen
+ln -s "$dev/mmcblk0p40" "$dev/by-name/udisk"
 
 export ADB="$TESTS/fakephone/adb"
 export HAKIOS_BYNAME="$dev/by-name" HAKIOS_EMMC="$dev/mmcblk0" HAKIOS_REMOTE_TMP="$FAKE_PHONE/tmp"
@@ -63,6 +66,7 @@ check "gpt_head is the first 34 sectors" cmp -s "$B/partitions/gpt_head.img" <(h
 check "gpt_tail is the last 33 sectors" cmp -s "$B/partitions/gpt_tail.img" <(tail -c 16896 "$dev/mmcblk0")
 check "every manifest row OK" bash -c "awk -F'\t' 'NR > 1 && \$5 != \"OK\"' '$B/MANIFEST.tsv' | grep -q . && exit 1 || exit 0"
 check "SHA256SUMS agrees with sha256sum -c" bash -c "cd '$B' && sha256sum -c --quiet SHA256SUMS"
+check "an alias of userdata and a 17 GiB partition are not read" bash -c "[ ! -e '$B/partitions/apdata.img' ] && [ ! -e '$B/partitions/udisk.img' ] && '$ROOT/tools/backup/backup.sh' --plan --out '$T/plan2' 2>&1 | grep 'dilangkau' | grep 'apdata.*nama lain' | grep -q 'udisk.*terlalu besar'"
 check "device-info lists every partition" grep -q '^P|userdata|' "$B/device-info.txt"
 check "helper script removed from the phone" test ! -f "$FAKE_PHONE/tmp/hakios-enum.sh"
 "$ROOT/tools/backup/backup.sh" --out "$B" > "$T/second.log" 2>&1
