@@ -123,10 +123,7 @@ if hk_find_root; then
 fi
 
 # ---- the bootloader: the one step that cannot be automated ----------------------------------------------------------
-locked=$(hk_prop ro.boot.flash.locked) vbs=$(hk_prop ro.boot.verifiedbootstate)
-if [ "$locked" = 1 ] || [ "$vbs" = green ]; then
-	cat >&2 <<'EOF'
-[x] Bootloader BERKUNCI. Root perlukan bootloader unlocked, dan itu tidak boleh dibuat secara automatik:
+MI_UNLOCK='Bootloader BERKUNCI. Root perlukan bootloader unlocked, dan itu tidak boleh dibuat secara automatik:
     1. Phone: Settings > About phone > ketik "MIUI version" 7 kali (Developer options).
        Developer options > Mi Unlock status > Add account and device (log masuk akaun Mi, data mobile ON).
     2. PC: muat turun Mi Unlock dari Xiaomi (en.miui.com/unlock), log masuk akaun yang SAMA.
@@ -134,11 +131,16 @@ if [ "$locked" = 1 ] || [ "$vbs" = green ]; then
        (168 jam / 7 hari): tunggu, kemudian ulang.
     4. UNLOCK MEMADAM SEMUA DATA phone. Simpan gambar/fail dahulu.
     Selepas unlock dan Android disediakan semula: hidupkan USB debugging, jalankan root semula (menu 12).
-    Panduan penuh: docs/ROOT.md
-EOF
-	exit 1
+    Panduan penuh: docs/ROOT.md'
+# Android's props only hint: ROMs that pass integrity checks report "locked"/green while unlocked. The answer that
+# counts is fastboot's own (getvar unlocked), asked just before the write; a locked bootloader refuses it anyway.
+locked=$(hk_prop ro.boot.flash.locked) vbs=$(hk_prop ro.boot.verifiedbootstate)
+if [ "$locked" = 1 ] || [ "$vbs" = green ]; then
+	warn "Android melaporkan bootloader berkunci (${vbs:-?}). ROM custom selalu memalsukannya; fastboot akan disemak"
+	warn "sebelum menulis. Jika ia benar-benar berkunci, tiada apa ditulis dan langkah Mi Unlock ditunjukkan."
+else
+	ok "bootloader: unlocked (${vbs:-?})"
 fi
-ok "bootloader: unlocked (${vbs:-?})"
 
 # ---- Magisk ------------------------------------------------------------------------------------------------------------
 find_apk() {
@@ -398,8 +400,19 @@ if [ \$(stat -c %Y \$f) -ge $mark ]; then echo \$f; break; fi; done" | head -n 1
 	ok "hasil patch diambil dari phone"
 fi
 
+# Magisk saw a boot it had already patched: the phone has Magisk in boot already (an earlier run whose Shell grant
+# never came), or the file given was a patched one. Either way it is not the stock boot and must not be kept as one.
+ALREADY=0
+if grep -q 'Magisk patched boot image detected' "$OUT/patch.log" 2>/dev/null; then
+	rm -f "$OUT/boot-stock.sha256"
+	mv -f "$STOCK" "$OUT/boot-current-magisk.img"
+	[ $FROM_FILE = 0 ] || die "fail itu sudah di-patch Magisk: beri boot.img ASAL dari ROM. Tiada apa ditulis."
+	ALREADY=1
+	warn "boot dalam phone SUDAH di-patch Magisk (larian lepas). Tiada apa akan ditulis; hanya aplikasi dan izin Shell."
+	sed -i 's/^source=/source_magisk=/' "$INFO"
+fi
 bootimg check "$PATCHED" > "$OUT/patched.facts" || die "hasil patch bukan imej boot Android: TIDAK ditulis"
-[ "$(host_sha256 "$PATCHED")" != "$(host_sha256 "$STOCK")" ] || die "hasil patch sama dengan boot asal (Magisk tidak mengubah apa-apa): TIDAK ditulis"
+[ $ALREADY = 1 ] || [ "$(host_sha256 "$PATCHED")" != "$(host_sha256 "$STOCK")" ] || die "hasil patch sama dengan boot asal (Magisk tidak mengubah apa-apa): TIDAK ditulis"
 if [ -n "$PART_BYTES" ] && [ "$(host_size "$PATCHED")" -gt "$PART_BYTES" ]; then
 	die "hasil patch lebih besar dari partition boot: TIDAK ditulis"
 fi
@@ -407,42 +420,47 @@ host_sha256 "$PATCHED" > "$OUT/boot-magisk.sha256"
 ok "imej Magisk disimpan: $PATCHED"
 
 # ---- 4. write boot --------------------------------------------------------------------------------------------------
-step "4/5 Flash boot"
-install_app || info "aplikasi Magisk akan dipasang oleh Magisk sendiri selepas boot (stub)"
-cat >&2 <<EOF
+if [ $ALREADY = 1 ]; then
+	install_app || info "buka Magisk sekali dari laci aplikasi jika ikonnya tiada"
+else
+	step "4/5 Flash boot"
+	install_app || info "aplikasi Magisk akan dipasang oleh Magisk sendiri selepas boot (stub)"
+	cat >&2 <<-EOF
 
-Langkah seterusnya MENULIS partition boot:
-  - phone reboot ke FASTBOOT, kemudian:  fastboot flash boot $PATCHED
-  - kemudian reboot ke Android dengan Magisk
-Jika phone tidak boot selepas ini: tahan Volume Bawah + Power (FASTBOOT), jalankan menu 7 (Doktor): ia
-menawarkan boot asal semula. Atau terus:  fastboot flash boot "$STOCK"
-EOF
-if [ "$UNPROVEN" = 1 ]; then
-	echo "AMARAN: padanan boot.img dengan ROM phone TIDAK disahkan (lihat di atas). Risiko bootloop lebih tinggi." >&2
-fi
-printf '\nTaip YA (huruf besar) untuk teruskan, apa-apa lain untuk batal: ' >&2
-read -r a || a=""
-[ "$a" = YA ] || { echo "Dibatalkan. Tiada apa ditulis. Imej disimpan dalam $OUT" >&2; exit 1; }
+	Langkah seterusnya MENULIS partition boot:
+	  - phone reboot ke FASTBOOT, kemudian:  fastboot flash boot $PATCHED
+	  - kemudian reboot ke Android dengan Magisk
+	Jika phone tidak boot selepas ini: tahan Volume Bawah + Power (FASTBOOT), jalankan menu 7 (Doktor): ia
+	menawarkan boot asal semula. Atau terus:  fastboot flash boot "$STOCK"
+	EOF
+	if [ "$UNPROVEN" = 1 ]; then
+		echo "AMARAN: padanan boot.img dengan ROM phone TIDAK disahkan (lihat di atas). Risiko bootloop lebih tinggi." >&2
+	fi
+	printf '\nTaip YA (huruf besar) untuk teruskan, apa-apa lain untuk batal: ' >&2
+	read -r a || a=""
+	[ "$a" = YA ] || { echo "Dibatalkan. Tiada apa ditulis. Imej disimpan dalam $OUT" >&2; exit 1; }
 
-hk_adb reboot bootloader < /dev/null > /dev/null 2>&1 || true
-info "menunggu FASTBOOT (sehingga 90 s)"
-wait_fastboot 90 || die "phone tidak masuk FASTBOOT. Tiada apa ditulis. Tahan Volume Bawah + Power, kemudian:  fastboot flash boot \"$PATCHED\""
-product=$(fb_var product)
-if [ -n "$product" ] && ! is_lancelot "$product"; then
+	hk_adb reboot bootloader < /dev/null > /dev/null 2>&1 || true
+	info "menunggu FASTBOOT (sehingga 90 s)"
+	wait_fastboot 90 || die "phone tidak masuk FASTBOOT. Tiada apa ditulis. Tahan Volume Bawah + Power, kemudian:  fastboot flash boot \"$PATCHED\""
+	product=$(fb_var product)
+	if [ -n "$product" ] && ! is_lancelot "$product"; then
+		fb reboot > /dev/null 2>&1 || true
+		die "fastboot melaporkan '$product', bukan lancelot. Tiada apa ditulis."
+	fi
+	if [ "$(fb_var unlocked)" = no ]; then
+		fb reboot > /dev/null 2>&1 || true
+		printf '[x] %s\n' "$MI_UNLOCK" >&2
+		die "fastboot kata bootloader BERKUNCI. Tiada apa ditulis. Phone dihidupkan semula ke Android."
+	fi
+	if ! fb flash boot "$(hk_host_path "$PATCHED" "$FASTBOOT")"; then
+		fb reboot > /dev/null 2>&1 || true
+		die "fastboot flash boot gagal. Jika phone tidak boot: menu 7 (Doktor), atau  fastboot flash boot \"$STOCK\""
+	fi
+	ok "boot Magisk ditulis"
+	echo "flashed=$(date '+%Y-%m-%d %H:%M:%S')" >> "$INFO"
 	fb reboot > /dev/null 2>&1 || true
-	die "fastboot melaporkan '$product', bukan lancelot. Tiada apa ditulis."
 fi
-if [ "$(fb_var unlocked)" = no ]; then
-	fb reboot > /dev/null 2>&1 || true
-	die "fastboot kata bootloader BERKUNCI. Tiada apa ditulis (docs/ROOT.md, langkah 1)."
-fi
-if ! fb flash boot "$(hk_host_path "$PATCHED" "$FASTBOOT")"; then
-	fb reboot > /dev/null 2>&1 || true
-	die "fastboot flash boot gagal. Jika phone tidak boot: menu 7 (Doktor), atau  fastboot flash boot \"$STOCK\""
-fi
-ok "boot Magisk ditulis"
-echo "flashed=$(date '+%Y-%m-%d %H:%M:%S')" >> "$INFO"
-fb reboot > /dev/null 2>&1 || true
 
 # ---- 5. Android with Magisk: su for the shell --------------------------------------------------------------------------
 step "5/5 Sahkan root"

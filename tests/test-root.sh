@@ -61,6 +61,7 @@ for f in util_functions.sh magiskinit magisk magiskboot init-ld stub.apk; do [ -
 [ "$BOOTMODE" = true ] && [ "$KEEPVERITY" = true ] || { echo "flags"; exit 1; }
 [ -z "$FAKE_PATCH_FAIL" ] || { echo "! Unable to unpack boot image"; exit 1; }
 echo "- Unpacking boot image"
+if grep -q MAGISKPATCHED "$1"; then echo "- Magisk patched boot image detected"; else echo "- Stock boot image detected"; fi
 cp "$1" new-boot.img
 printf MAGISKPATCHED | dd of=new-boot.img bs=1 seek=3000 conv=notrunc 2>/dev/null
 [ -z "$FAKE_PATCH_BIG" ] || head -c 300000 /dev/zero >> new-boot.img
@@ -174,9 +175,13 @@ check "--check: exit 0, says what it would do" bash -c "[ $code = 0 ] && grep -q
 check "--check: nothing written, no reboot" bash -c "cmp -s '$T/phone/dev/block/mmcblk0p3' '$T/boot-before' && [ \"\$(cat '$T/phone/state')\" = device ]"
 
 newphone
-FAKE_LOCKED=1 run "" "$T/l2"
-check "locked bootloader: stops with Mi Unlock steps" bash -c "[ $code != 0 ] && grep -q 'Mi Unlock' '$T/l2'"
-check "locked bootloader: nothing written" unwritten
+FAKE_LOCKED=1 FAKE_UNLOCKED=no run "YA\n" "$T/l2" --boot "$T/boot.img"
+check "locked bootloader (fastboot says so): stops with Mi Unlock steps" bash -c "[ $code != 0 ] && grep -q 'Mi Unlock' '$T/l2'"
+check "locked bootloader: nothing written, phone back in Android" bash -c "cmp -s '$T/phone/dev/block/mmcblk0p3' '$T/boot-before' && [ ! -f '$T/phone/flashed' ] && [ \"\$(cat '$T/phone/state')\" = device ]"
+
+newphone
+FAKE_LOCKED=1 run "YA\n" "$T/l2b" --boot "$T/boot.img"
+check "Android spoofs 'locked' but fastboot says unlocked: warned, then rooted" bash -c "[ $code = 0 ] && grep -q 'memalsukannya' '$T/l2b' && grep -q 'ROOT BERJAYA' '$T/l2b'"
 
 newphone
 run "n\n\n" "$T/l3"
@@ -249,6 +254,23 @@ for d, _, fs in os.walk("."):
     for f in fs: z.write(os.path.join(d, f), os.path.join(d, f)[2:])' "$T/Magisk-nosu.apk")
 HAKIOS_MAGISK_APK="$T/Magisk-nosu.apk" run "YA\n" "$T/l12" --boot "$T/boot.img"
 check "no su after the write: says how to grant Shell, exit 1" bash -c "[ $code != 0 ] && grep -q 'Superuser' '$T/l12'"
+
+# a second run after Shell was never granted: boot already has Magisk, it must not become "stock"
+newphone
+FAKE_ADB_ROOT=1 run "YA\n" "$T/l14a"
+check "sanity: first run rooted" test $code = 0
+touch "$T/phone/noroot" # Shell's grant taken away
+rm -f "$T/phone/flashed"
+FAKE_ADB_ROOT=1 run "" "$T/l14"
+check "second run: sees Magisk already in boot, writes nothing" bash -c "grep -q 'SUDAH di-patch Magisk' '$T/l14' && [ ! -f '$T/phone/flashed' ]"
+check "second run: no 'stock' image kept for the doctor" bash -c "[ ! -f '$T/out/boot-stock.sha256' ] && [ ! -f '$T/out/boot-stock.img' ] && [ -f '$T/out/boot-current-magisk.img' ]"
+check "second run: says how to grant Shell" bash -c "[ $code != 0 ] && grep -q 'Superuser' '$T/l14'"
+newphone
+cp "$T/boot.img" "$T/patched-file.img"
+printf MAGISKPATCHED | dd of="$T/patched-file.img" bs=1 seek=3000 conv=notrunc 2>/dev/null
+run "" "$T/l15" --boot "$T/patched-file.img"
+check "a Magisk-patched file given as stock: refused" bash -c "[ $code != 0 ] && grep -q 'sudah di-patch Magisk' '$T/l15'"
+check "patched file: nothing written" unwritten
 
 # the doctor offers the stock boot back from fastboot
 newphone
